@@ -15,18 +15,18 @@ Dispatch the `architect` role as an Opus sub-agent. Architect reads the requirem
 3. If `v<N-1>` exists for the same slug, read `v<N-1>/RECAP.md` and `v<N-1>/PLAN.md` to learn what failed or shipped before.
 4. Dispatch a sub-agent with `model=opus` acting as `architect`:
    - role file: `.claude/agents/roles/architect.md`
-   - read `AGENTS.md`, `.vibe/GUARDS.md`, nearest local `AGENTS.md`
+   - read `AGENTS.md`, `.vibe/GUARDS.md`
    - read this build's `USER_STORY.md` and `GOAL.md`
    - read prior version's `RECAP.md` if it exists
    - read `.claude/agents/rules/routing-rules.md`
    - use GitNexus (`query`, `context`, `impact`) to map affected code paths and blast radius before planning
-   - run the **Cross-Project Blast Radius** procedure (see section below) to assess multi-repo impact, not just the primary service
+   - run the **Blast Radius** procedure (see section below) to assess impact across layers/packages within this app
 5. The architect writes `PLAN.md` with:
    - implementation approach
    - major phases
-   - service ownership
+   - layer/package ownership
    - **branching and commit strategy**: confirm working branch name (already set by `/build-init`), commit cadence (per task vs per wave), forbidden branches
-   - validation strategy (per-task build+test commands per affected stack)
+   - validation strategy (per-task Gradle build+test commands)
    - review path
    - rollout ordering
    - contract notes
@@ -41,28 +41,24 @@ Dispatch the `architect` role as an Opus sub-agent. Architect reads the requirem
    - `depends_on` (list of task ids)
    - `outcome`
    - `affected_files` (explicit file globs/paths — used for conflict check)
-   - `affected_stack`: `java-springboot` | `typescript-nestjs` | `typescript-next` | `typescript-vite` | `dart-flutter`
-   - `verify_commands` (list of `{cwd, cmd}` pairs — see Verification Mapping; cwd is **required** and is the relative path from repo root to the project the command runs in)
+   - `verify_commands` (list of `{cwd, cmd}` pairs — see Verification Mapping; `cwd` is the repo root `.`)
    - `risk`
    - `acceptance_checks`
    - `rollback_notes`
    - `reviewer_path`
 
-## Cross-Project Blast Radius (Multi-Repo Impact)
+## Blast Radius (Single Repo, Across Layers/Packages)
 
-Before finalizing tasks, the architect MUST assess blast radius across **every repo the change touches**, not only the primary service. The project services are separate repos that talk via REST + Kafka, so a single change frequently ripples across projects.
+Before finalizing tasks, the architect MUST assess blast radius across **every layer and package the change touches** within this app, not only the entry point. This is one repo, so blast radius is internal: a change in one package (e.g. `ble`) can ripple into `routing`, `security`, `persistence`, or a background service.
 
-Procedure (do all four):
+Procedure:
 
-1. **Discover which repos are in play.** Cross-repo search via the GitNexus `project` group:
-   - MCP: `query({repo: "@workspace", query: "<concept>"})` (group mode — results merged across all 9 member repos)
-   - CLI: `node .gitnexus/run.cjs group query project "<concept>"`
-   - This is **ranked retrieval (discovery), not exhaustive** — use it to identify candidate repos, then drill in. It will not hand you the whole multi-repo truth in one call.
-2. **Per-repo `impact` on each shared/changed symbol — IN THAT SYMBOL'S OWN REPO.** For every symbol you plan to modify: `impact({repo: "<repo>", target: "<symbol>", direction: "upstream"})`. Single-repo `impact` is the **reliable** blast-radius tool. Report direct callers, affected processes, and risk per repo.
-3. **Trace cross-service seams by reading code.** For each REST hop (client ↔ controller) and Kafka event (producer ↔ consumer) that crosses a repo boundary: confirm the downstream consumer from code, then run per-repo `impact` on the consumer-side handler **in its own repo**. Do NOT rely on the group's cross-repo `impact` / contract bridge — it does not reliably surface cross-repo links in this GitNexus build (most contracts resolve to synthetic uids; the bridge reader is defective). Treat any group cross-repo impact result as a hint only, never as an authoritative blast-radius claim.
-4. **Record a per-repo impact table** in `PLAN.md` (Risk / Impact section): one row per `(symbol, repo)` with direct/upstream counts, affected processes/flows, and risk level. Flag every HIGH/CRITICAL explicitly and call it out at the Human Gate.
+1. **Discover what the change reaches.** Use GitNexus `query`/`context` on this repo to find the symbols, packages, and files involved in the concept.
+2. **`impact` on each shared/changed symbol.** For every symbol you plan to modify: `impact({target: "<symbol>", direction: "upstream"})`. Single-repo `impact` is the reliable blast-radius tool. Report direct callers, affected flows, and risk.
+3. **Trace internal seams by reading code.** For each cross-layer boundary (e.g. service ↔ repository, BLE callback ↔ routing, serializer ↔ protocol handler), confirm the downstream consumer from code, then run `impact` on the consumer-side symbol.
+4. **Record an impact table** in `PLAN.md` (Risk / Impact section): one row per `(symbol, package/layer)` with direct/upstream counts, affected flows, and risk level. Flag every HIGH/CRITICAL explicitly and call it out at the Human Gate.
 
-Coverage caveat: GitNexus indexes can be stale — check `list_repos`. If an affected repo is behind HEAD, say so in `PLAN.md` and verify the seam from code rather than trusting the graph.
+Coverage caveat: the GitNexus index can be stale. If it is behind HEAD, say so in `PLAN.md` and verify the seam from code rather than trusting the graph.
 
 ## Parallel Conflict Rule
 
@@ -101,39 +97,29 @@ Tasks revealing boundary, ownership, migration, or long-lived contract decisions
 
 ## Verification Mapping
 
-Per-task `verify_commands` must list `{cwd, cmd}` pairs. `cwd` is the project directory relative to the repo root. Without `cwd`, commands run from the monorepo root and fail.
+Per-task `verify_commands` must list `{cwd, cmd}` pairs. `cwd` is the repo root (`.`) since this is a single Gradle project with one `app` module.
 
-By stack:
+The Gradle command set:
 
-- `java-springboot` (`account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, `userdata-api`):
-  ```
-  { cwd: <service-dir>, cmd: ./gradlew clean test build }
-  ```
-- `typescript-nestjs` (`connector-service`):
-  ```
-  { cwd: connector-service, cmd: npm run lint && npm run build && npm run test }
-  ```
-- `typescript-next` (`web-app`):
-  ```
-  { cwd: web-app, cmd: npm run lint && npm run build }
-  ```
-- `typescript-vite` (`admin-app`):
-  ```
-  { cwd: admin-app, cmd: npm run lint && npm run type-check && npm run build }
-  ```
-- `dart-flutter` (`mobile-app`):
-  ```
-  { cwd: mobile-app, cmd: flutter analyze && flutter test }
-  ```
+- assemble (build): `./gradlew :app:assembleDebug`
+- unit tests: `./gradlew :app:testDebugUnitTest`
+- lint: `./gradlew :app:lintDebug`
+- instrumented tests: `./gradlew :app:connectedDebugAndroidTest`
 
-If a task spans multiple stacks, list one `{cwd, cmd}` pair per stack. Architect must check each project's nearest `AGENTS.md` for stricter local commands and use those when they exist.
+A reasonable default verify is:
+
+```
+{ cwd: ., cmd: ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug }
+```
+
+Add `./gradlew :app:connectedDebugAndroidTest` for tasks that need instrumented coverage. Architect must check the nearest `AGENTS.md` for stricter local commands and use those when they exist.
 
 ## Task Shaping Rules
 
 - split mixed-scope work into separate `easy`, `medium`, `hard` tasks
-- never merge a low-risk local edit with a high-risk cross-service change
+- never merge a low-risk local edit with a high-risk cross-layer change
 - separate implementation from architecture decisions
-- shared contracts, schemas, queues, auth, payments, webhooks → series step on its own
+- shared contracts, schemas, serialization formats, auth, crypto, keystore, BLE pairing/bonding → series step on its own
 
 ## Human Gate (Required At End)
 
@@ -157,9 +143,8 @@ Return:
 
 - feature slug and version
 - task count by difficulty
-- **cross-project impact summary** — repos touched + any HIGH/CRITICAL per-repo blast-radius rows
+- **impact summary** — layers/packages touched + any HIGH/CRITICAL blast-radius rows
 - parallel groups, waves, cap
 - branching and commit strategy
 - recommended reviewer path
 - **next command to run (after user approval):** `/build-execute <feature-slug>`
-

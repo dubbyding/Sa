@@ -29,16 +29,18 @@ Build Pipeline — run in order, each step waits for human approval
 
   2. /build-plan [<feature-slug>]
        architect (opus) writes PLAN.md + TASKS.md with difficulty,
-       role, model, parallel groups (disjoint files), verify commands,
-       branching strategy. Asks for parallel cap if proposed > 4.
+       role, model, parallel groups (disjoint files), Gradle verify
+       commands, branching strategy. Asks for parallel cap if
+       proposed > 4.
        → next: /build-execute
 
   3. /build-execute [<feature-slug>]
        dispatch implementer sub-agents per task (haiku/sonnet/opus).
        Each writes its own status file under tasks/T<id>.status.md
-       (no shared-file race). Per task: stack build+test → reviewer →
-       security-review for high-risk paths. Retry budget 3 attempts,
-       then escalates tier. Pauses after each wave.
+       (no shared-file race). Per task: Gradle build+test → reviewer →
+       security-review for high-risk paths (auth, security, crypto,
+       ble, pairing, routing, persistence, ...). Retry budget 3
+       attempts, then escalates tier. Pauses after each wave.
        → next: /build-review
 
   4. /build-review [<feature-slug>]
@@ -47,24 +49,21 @@ Build Pipeline — run in order, each step waits for human approval
        → next: /build-commit
 
   5. /build-commit [<feature-slug>]
-       Each project (account-service, web-app, ...) is its own
-       git repo with its own GitHub remote. Commits per nested repo
-       that changed, plus one in the meta repo for agentic root
-       (.claude/**, .vibe/**, root configs). Untouched repos get no
-       commit. Lazily creates the feature branch in each project
-       repo. Forbidden-branch hard stop per repo. Secret scan per
-       repo. Commits are subject-only — no body, no Co-Authored-By
-       (or any) trailer, no AI attribution (lone exception: a
-       required BREAKING CHANGE: footer).
+       One git repo, one branch, one history. Stages the build's
+       changed files by explicit path and makes one or a few logical
+       commits, scoped by changed layer/package (ble, routing,
+       security, ...) or `agentic` for framework files (.claude/**,
+       .vibe/**, root config). Forbidden-branch hard stop. Secret
+       scan on the diff. Commits are subject-only — no body, no
+       Co-Authored-By (or any) trailer, no AI attribution (lone
+       exception: a required BREAKING CHANGE: footer).
        → next: /build-pr
 
   6. /build-pr [<feature-slug>] [--draft]
-       opens one PR per nested repo that received commits (skips
-       untouched repos). Uses each repo's
-       .github/pull_request_template.md when present; fallback
-       otherwise. Cross-links every PR in every other PR body.
-       Auto-draft when reviewer flagged non-blocking findings.
-       No AI attribution in commits or PR body.
+       opens one PR for this repo's working branch against the base.
+       Uses .github/pull_request_template.md when present; fallback
+       otherwise. Auto-draft when reviewer flagged non-blocking
+       findings. No AI attribution in commits or PR body.
        → next: /build-recap
 
   7. /build-recap [<feature-slug>]

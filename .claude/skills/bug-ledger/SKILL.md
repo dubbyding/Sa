@@ -30,7 +30,7 @@ These arrive from `/bug-ledger-init` (or infer them from the request, falling ba
 
 Before writing a single file, read the target repo's `README.md` and any existing `AGENTS.md` / `CLAUDE.md` / `CONTRIBUTING.md` to learn its **indentation, package manager (npm/pnpm/yarn/bun), doc tone, and heading style**. The agent-guide paragraph (Step 4) and the package.json wiring (Step 5) must match what you observe.
 
-**Repo root = the current working directory** the skill runs in (the receiving repo). Do NOT walk up to a parent/meta repo and do NOT recurse into sub-packages. Scaffold exactly one `bugs/` at the cwd. If the cwd looks like a monorepo root with independent sub-packages, note it in the finish summary and let the operator re-run per package.
+**Repo root = the current working directory** the skill runs in (the receiving repo). Do NOT walk up to a parent or enclosing repo and do NOT recurse into sub-packages. Scaffold exactly one `bugs/` at the cwd. If the cwd looks like a workspace root with independent sub-packages, note it in the finish summary and let the operator re-run per package.
 
 ## Step 2 — Idempotency Check (before any write)
 
@@ -105,7 +105,7 @@ Report:
 - Which agent guide you appended to (and which one you picked + why), or that you created `AGENTS.md` as a fallback.
 - Whether you generated the regen script (and which runner you wired, or why you skipped/downgraded it).
 - The resolved `TOOL_DIR_NAME`.
-- Anything in the receiving repo that surprised you and might affect how the operator runs this discipline (e.g. "this repo uses Bun, so I wired `bun run bugs:metrics`"; or "monorepo root — re-run per package").
+- Anything in the receiving repo that surprised you and might affect how the operator runs this discipline (e.g. "this repo uses Bun, so I wired `bun run bugs:metrics`"; or "workspace root — re-run per package").
 - The explicit handoff: **review the diff and commit when ready.**
 
 ## What Counts as a Bug Worth Filing

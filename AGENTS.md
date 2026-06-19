@@ -83,9 +83,8 @@ consumer of that message, and the docs in `.claude/context/data-models/`.
 - agent rules: [`.claude/agents/rules`](./.claude/agents/rules)
 - GitNexus guide: [`.claude/gitnexus.md`](./.claude/gitnexus.md)
 
-> Note: Kotlin does not yet ship a dedicated language standard under
-> `.claude/standards/languages/`. Use the Java standard as the closest reference
-> for JVM/Android conventions until a Kotlin standard is added.
+> Stack standards: [`.claude/standards/languages/kotlin.md`](./.claude/standards/languages/kotlin.md)
+> and [`.claude/standards/frameworks/android.md`](./.claude/standards/frameworks/android.md).
 
 ## Agent Boundaries
 

@@ -39,12 +39,12 @@ If `<task-id>` is missing, stop and ask the user. If the slug cannot be resolved
    - if any other status (`pending`, `blocked`, `in-progress`) → stop and tell the user the task is not complete
 5. **Resolve commits for this task**:
    - read the per-task ticket from `TASKS.md` (a task is bound to one ticket — epic or sub-ticket)
-   - `git log <base>..HEAD --oneline --grep="<task-ticket>"` per touched repo from `TASKS.md`
-   - capture: repo, SHA, subject, file count, +/- lines
+   - `git log <base>..HEAD --oneline --grep="<task-ticket>"` in this repo
+   - capture: SHA, subject, file count, +/- lines
    - if no commits found, note "no commits attributable to this task" and continue (doc is still useful for design-only tasks)
 6. **Resolve PR link** (if any):
-   - if `RECAP.md` has a PR section, pull the PR URL for each repo the task touched
-   - else best-effort: `gh pr list --state all --search "<task-ticket> in:title"` per touched repo
+   - if `RECAP.md` has a PR section, pull the PR URL
+   - else best-effort: `gh pr list --state all --search "<task-ticket> in:title"`
 7. **Resolve docs output folder**:
    - `.vibe/builds/<feature-slug>/v<latest>/docs/` — create if missing
    - target path: `.vibe/builds/<feature-slug>/v<latest>/docs/T<id>.md`
@@ -95,11 +95,11 @@ Only include ACs from `USER_STORY.md` that are scoped to this task's ticket. Mar
 
 ## Files Touched
 
-Group by repo. Path + one-line purpose per file.
+Group by package/layer. Path + one-line purpose per file.
 
-### <repo-name>
-- `<relative/path/File.java>` — <one-line purpose>
-- `<relative/path/Other.java>` — <one-line purpose>
+### <package-or-layer>
+- `<relative/path/File.kt>` — <one-line purpose>
+- `<relative/path/Other.kt>` — <one-line purpose>
 
 ## Key Implementation Decisions
 
@@ -126,15 +126,15 @@ Bulleted list. Each item: short risk or follow-up task with severity (low / medi
 
 ## Commits
 
-| Repo | SHA | Subject |
-|------|-----|---------|
-| <repo> | `<sha>` | `<subject>` |
+| SHA | Subject |
+|-----|---------|
+| `<sha>` | `<subject>` |
 
 Or `None — design-only task` if no commits were attributable.
 
-## Related PR(s)
+## Related PR
 
-- <repo>: <PR URL>
+- <PR URL>
 
 Or `None` if no PR is linked yet.
 

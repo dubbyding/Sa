@@ -6,23 +6,21 @@ GitNexus is integrated in this repo as a code-intelligence layer for:
 - blast radius analysis
 - change detection
 
-It is not the source of truth for policy, standards, or service ownership.
+It is not the source of truth for policy, standards, or layer ownership.
 
 Use it to understand the code graph faster.
-Use `AGENTS.md`, local `AGENTS.md`, `.claude/context/`, `.claude/standards/`, and `.vibe/GUARDS.md` to decide what is allowed and correct.
+Use `AGENTS.md`, `.claude/context/`, `.claude/standards/`, and `.vibe/GUARDS.md` to decide what is allowed and correct.
 
 ## Phase 1: Index And MCP
 
-Run from the monorepo root:
+Run from the repo root:
 
 ```bash
-GITNEXUS_NO_GITIGNORE=1 npx gitnexus analyze --skills --skip-agents-md
+npx gitnexus analyze --skills --skip-agents-md
 ```
 
 Why this command:
 
-- `GITNEXUS_NO_GITIGNORE=1`
-  - bypasses `.gitignore` so GitNexus scans all service directories (each is a separate git repo and gitignored from the orchestrator root)
 - `--skills`
   - lets GitNexus generate repository-aware helper skills
 - `--skip-agents-md`
@@ -30,49 +28,40 @@ Why this command:
 
 Add `--embeddings` to enable semantic search (slower; off by default).
 
-Project-scoped MCP configs are committed at:
+Project-scoped MCP config is committed at `.mcp.json` for Claude Code project-local MCP config.
 
-- [`.codex/config.toml`](</C:/Users/Lenovo/Documents/workspace/.codex/config.toml>)
-- [`.mcp.json`](</C:/Users/Lenovo/Documents/workspace/.mcp.json>) for Claude Code project-local MCP config on Windows
-
-Because GitNexus is now installed locally in this repo, both configs point to the local binary:
-
-```toml
-[mcp_servers.gitnexus]
-command = "cmd"
-args = ["/c", ".\\node_modules\\.bin\\gitnexus.cmd", "mcp"]
-```
-
-This repo also includes a Claude Code project-local MCP config:
+The config invokes GitNexus through a generic, cross-platform command:
 
 ```json
 {
   "mcpServers": {
     "gitnexus": {
-      "command": "cmd",
-      "args": ["/c", ".\\node_modules\\.bin\\gitnexus.cmd", "mcp"]
+      "command": "npx",
+      "args": ["gitnexus", "mcp"]
     }
   }
 }
 ```
 
-If you prefer global Claude Code setup instead of project-local config, GitNexus documents this Windows command:
+If you prefer global Claude Code setup instead of project-local config, GitNexus documents this cross-platform command:
 
 ```bash
-claude mcp add gitnexus -- cmd /c npx -y gitnexus@latest mcp
+claude mcp add gitnexus -- npx -y gitnexus@latest mcp
 ```
 
-The repo-local configs are preferred here because they avoid repeated package resolution and use the installed repo-local binary directly.
+The repo-local config is preferred here because it keeps GitNexus setup committed and consistent for everyone working in the repo.
 
 ## Phase 2: Operational Use
 
-Use GitNexus for repo understanding and risk analysis, especially in:
+Use GitNexus for repo understanding and risk analysis, especially across these layers under `com.rajmaharjan`:
 
-- `authentication-api`
-- `transaction-service`
-- `userdata-api`
-- `account-service`
-- `connector-service`
+- `ble`
+- `connection`
+- `routing`
+- `channel`
+- `security`
+- `audio`
+- `serialization`
 
 Recommended usage pattern:
 
@@ -81,7 +70,7 @@ Recommended usage pattern:
 2. `context`
    - inspect the 360-degree symbol view before changing shared logic
 3. `impact`
-   - check blast radius before editing contracts, auth, queues, jobs, or payment flows
+   - check blast radius before editing protocol messages, auth/crypto, BLE/channel state, or routing flows
 4. `detect_changes`
    - use after implementation and before review to understand affected processes and risk
 
@@ -90,12 +79,12 @@ Recommended usage pattern:
 - tracing call chains and process flow
 - finding upstream and downstream dependencies
 - identifying hidden coupling before edits
-- checking blast radius of DTO, state-machine, auth, and provider changes
+- checking blast radius of protocol message, state-machine, auth/crypto, and BLE/channel changes
 - mapping changed lines to affected processes during review
 
 ## What GitNexus Should Not Replace
 
-- local `AGENTS.md`
+- `AGENTS.md`
 - `.vibe/GUARDS.md`
 - `.claude/context/`
 - `.claude/standards/`
@@ -117,7 +106,7 @@ Acceptable hook behavior:
 Unacceptable hook behavior:
 
 - rewriting or replacing this repo's `AGENTS.md`
-- overriding local service rules
+- overriding layer rules
 - replacing review judgment with graph output
 - turning repo policy into generated defaults
 
@@ -126,15 +115,15 @@ Unacceptable hook behavior:
 Use GitNexus early in these scenarios:
 
 - auth or permission changes
-- payouts, refunds, balances, or transaction FSM changes
-- migrations and backfills
-- Kafka, queue, scheduler, and webhook changes
-- external provider adapter or status-mapping changes
-- cross-service contract work
+- security/crypto, key handling, or pairing changes
+- BLE connection, routing, or channel state-machine changes
+- migrations and persistence/schema changes
+- background-service, scheduler, or serialization/protocol changes
+- cross-layer or protocol contract work
 
 Good review sequence:
 
-1. read user story and local rules
+1. read user story and repo rules
 2. use `query` or `context` to locate the real process
 3. implement
 4. run local tests and validation
@@ -144,6 +133,4 @@ Good review sequence:
 
 ## Notes
 
-- This repo is a monorepo, so start with one root analysis rather than multiple disconnected indexes.
-- If the services are ever split into separate repos, GitNexus group features become the right next step for cross-repo contract tracking.
-
+- This is a single repo with one Android application module, so run one analysis at the root.

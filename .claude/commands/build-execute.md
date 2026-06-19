@@ -2,7 +2,7 @@
 
 ## Action
 
-Run tasks from `TASKS.md`. Dispatch each task to a sub-agent at the model tier the architect assigned, respecting the parallel cap. Each sub-agent writes its own status file (no shared-file race). After each task, run the stack's build+test, then dispatch a reviewer per `.claude/agents/rules/review-routing-rules.md`. High-risk areas additionally trigger the `security-review` skill.
+Run tasks from `TASKS.md`. Dispatch each task to a sub-agent at the model tier the architect assigned, respecting the parallel cap. Each sub-agent writes its own status file (no shared-file race). After each task, run the Gradle build+test, then dispatch a reviewer per `.claude/agents/rules/review-routing-rules.md`. High-risk areas additionally trigger the `security-review` skill.
 
 ## Required Input
 
@@ -40,7 +40,7 @@ notes: <free text from the sub-agent>
 1. Resolve target build folder `.vibe/builds/<feature-slug>/v<latest>/`.
 2. Read:
    - `USER_STORY.md`, `GOAL.md`, `PLAN.md`, `TASKS.md`
-   - `AGENTS.md` and nearest local `AGENTS.md`
+   - `AGENTS.md`
    - `.vibe/GUARDS.md`
    - `.claude/agents/rules/routing-rules.md`
    - `.claude/agents/rules/review-routing-rules.md`
@@ -55,15 +55,15 @@ notes: <free text from the sub-agent>
    - waves run sequentially; tasks inside one wave run concurrently up to the cap
 6. **Resume rule**: skip any task whose status file already shows `status: done`. For `in_progress` or `blocked`, ask the user before re-dispatching.
 7. For each task in the current wave, dispatch a sub-agent with the task's `model` and `role`. **Standard dispatch prompt context bundle** (every sub-agent receives):
-   - the task entry from `TASKS.md` (id, outcome, affected_files, affected_stack, acceptance_checks, rollback_notes, verify_commands)
+   - the task entry from `TASKS.md` (id, outcome, affected_files, acceptance_checks, rollback_notes, verify_commands)
    - path to the task's status file with explicit instruction: "before any work, set `status: in_progress` and bump `attempts`; on finish, set `status: done` or `blocked` with notes"
-   - paths to read: `AGENTS.md`, nearest local `AGENTS.md`, `.vibe/GUARDS.md`, applicable `.claude/standards/` files, `.claude/standards/languages/git.md`
-   - the matching stack-role file under `.claude/agents/roles/combinations/` for the `affected_stack`
+   - paths to read: `AGENTS.md`, `.vibe/GUARDS.md`, applicable `.claude/standards/` files, `.claude/standards/languages/git.md`
+   - the matching role file under `.claude/agents/roles/` for the assigned tier
    - summary of completed prior tasks (id + outcome from their status files) so dependent tasks see what shipped
    - hard rule: do not commit, do not push; commits happen in `/build-commit`
    - dispatch parallel tasks in a **single message with multiple Agent calls** (within cap)
 8. **Per-task verification** (orchestrator runs after the sub-agent returns):
-   - for each `{cwd, cmd}` pair in `verify_commands`: `cd <repo-root>/<cwd> && <cmd>`
+   - for each `{cwd, cmd}` pair in `verify_commands`: run `<cmd>` from `<cwd>` (the repo root, `.`)
    - record `verify: pass` or `verify: fail` in the status file with the relevant tail of output
 9. **Retry budget**: if `verify: fail`, re-dispatch the sub-agent with the failure output appended to the prompt. Max **3 attempts** per task. After 3 attempts:
    - escalate tier per `routing-rules.md` (`junior → mid → lead → architect`) and reset attempts to 1 at the new tier
@@ -74,13 +74,13 @@ notes: <free text from the sub-agent>
     - reviewer output must include: `Findings`, `Test Gaps`, `Rollout or Contract Risks`, `Open Questions or Assumptions`, `Approval or Escalation Recommendation`
     - record verdict in the status file
 11. **Mandatory security-review trigger**: if `affected_files` match high-risk patterns, additionally invoke the `security-review` skill and record `security_review` verdict in the status file. Trigger patterns (case-insensitive substring match in path or file content topic):
-    - `auth`, `authentication`, `oauth`, `jwt`, `token`, `password`, `permission`, `role`, `session`
-    - `payment`, `payout`, `refund`, `balance`, `transaction`, `wallet`, `kyc`, `kyb`
-    - `migration`, `flyway`, `liquibase`, `schema`, schema files under `resources/db/`
-    - `queue`, `kafka`, `sqs`, `pubsub`, `scheduler`, `cron`, `quartz`
-    - `webhook`, `callback`
-    - `secret`, `credential`, `keystore`, `cert`
-    - `MongoConfig`, security config files, `*Filter.java`, `*Interceptor.java`
+    - `auth`, `authentication`, `oauth`, `token`, `password`, `permission`, `role`, `session`, `credential`
+    - `security`, `crypto`, `cipher`, `encrypt`, `decrypt`, `keystore`, `secret`, `cert`
+    - `ble`, `pairing`, `bonding`, `gatt`, `characteristic`
+    - `routing`, `channel`, `protocol`, `serialization`, `serializer`, `deserialize`
+    - `migration`, `schema`, `persistence`, `database`, `dao`, `room`
+    - background/foreground service entry points and config (`*Service.kt`, `*Worker.kt`)
+    - security config and interceptors (`*Interceptor.kt`, `*Filter.kt`)
 12. If the reviewer or security-review flags blocking findings, re-dispatch the sub-agent to address them (retry budget still applies). Move `status` to `done` only when verify, reviewer, and security-review (if required) all pass or findings are explicitly accepted.
 13. **Human gate after each wave**:
     - when all tasks in a wave reach `done` or `escalated`, stop and ask the user:
@@ -95,11 +95,11 @@ notes: <free text from the sub-agent>
 ## Execution Rules
 
 - task-specific constraints first
-- preserve service boundaries
-- preserve rollout ordering for cross-service tasks
+- preserve layer/package boundaries
+- preserve rollout ordering for cross-layer tasks
 - never mark `RECAP.md` complete until per-task reviews are resolved or explicitly accepted
 - never commit code in this command — commits happen in `/build-commit`
-- escalate upward on surprises (more files, more services, higher contract impact, higher security risk, higher ambiguity)
+- escalate upward on surprises (more files, wider blast radius, higher contract impact, higher security risk, higher ambiguity)
 
 ## Output
 

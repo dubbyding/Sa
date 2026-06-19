@@ -1,6 +1,6 @@
 # Stack-Specific Roles
 
-These files define junior, mid, and lead roles for the most important language and framework combinations in this monorepo.
+These files define junior, mid, and lead roles for this repository's stack.
 
 Model-tier mapping:
 
@@ -10,20 +10,15 @@ Model-tier mapping:
 
 Current combinations:
 
-- Java + Spring Boot
-- TypeScript + NestJS
-- TypeScript + React + Next.js
-- TypeScript + React + Vite
-- Dart + Flutter
+- Kotlin + Android
 
 These role files are coordination defaults only.
 
 Precedence:
 
 1. task-specific constraints
-2. local service `AGENTS.md`
+2. local module `AGENTS.md`
 3. root `AGENTS.md`
 4. framework standard
 5. language standard
 6. stack-role defaults in this folder
-

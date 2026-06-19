@@ -2,7 +2,7 @@
 
 ## Action
 
-Run a build-level review across all completed tasks using `.claude/agents/rules/review-routing-rules.md`. This is separate from the per-task review inside `/build-execute` and focuses on cross-cutting concerns (integration, contracts, rollout). Gates `/build-commit`.
+Run a build-level review across all completed tasks using `.claude/agents/rules/review-routing-rules.md`. This is separate from the per-task review inside `/build-execute` and focuses on cross-cutting concerns (cross-layer integration, contracts, rollout). Gates `/build-commit`.
 
 ## Required Input
 
@@ -31,14 +31,14 @@ Run a build-level review across all completed tasks using `.claude/agents/rules/
 6. Choose the reviewer path per `review-routing-rules.md`:
    - prefer a different harness (Codex first, then Gemini CLI)
    - if no second harness is available, dispatch a sub-agent with `model=opus` as `reviewer`
-   - pick the reviewer with the strongest stack fit for the changed area (Spring vs Next.js vs Flutter etc.)
-   - for auth, payments, migrations, queues, webhooks, or cross-service changes, always pick the strongest available alternative harness before falling back
+   - pick the reviewer with the strongest fit for the changed area (Kotlin/Android UI, BLE, persistence, etc.)
+   - for auth, security, crypto, BLE pairing/bonding, persistence migrations, or cross-layer changes, always pick the strongest available alternative harness before falling back
 7. The reviewer focuses on **cross-cutting concerns** (per-task review already happened in execute):
    - end-to-end correctness against `USER_STORY.md` acceptance criteria
    - project guards (`.vibe/GUARDS.md`, root and local `AGENTS.md`)
    - language standards under `.claude/standards/languages/`
    - framework standards under `.claude/standards/frameworks/`
-   - integration risk across changed services
+   - integration risk across changed layers/packages
    - missing integration / contract tests
    - rollout, migration, and contract risk
    - when GitNexus is available, run `gitnexus_detect_changes` on the change set and `gitnexus_impact` on shared symbols
@@ -55,11 +55,11 @@ Run a build-level review across all completed tasks using `.claude/agents/rules/
 Bias toward deeper review when the change touches:
 
 - auth and permissions
-- payouts, refunds, balances, transaction state
-- schema migrations and data backfills
-- queues, Kafka, schedulers, webhooks
-- external integrations
-- cross-service contracts
+- security, crypto, keystore, credentials, secrets
+- BLE pairing, bonding, channel, routing, protocol, serialization
+- persistence migrations and data backfills
+- background/foreground service lifecycle
+- cross-layer contracts
 
 ## Human Gate (Required At End)
 

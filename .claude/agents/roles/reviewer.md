@@ -17,13 +17,13 @@ The reviewer must check:
 - missing tests
 - rollout or contract risk
 
-This role is the reusable review role for this monorepo and should be used as the default review profile unless a local service `AGENTS.md` defines stricter review requirements.
+This role is the reusable review role for this app and should be used as the default review profile unless a local package `AGENTS.md` defines stricter review requirements.
 
 ## Responsibilities
 
 - review for correctness, regressions, safety, and maintainability
-- prioritize findings in auth, payments, state machines, jobs, integrations, secrets, and migrations
-- verify that the change matches repo standards, local service rules, and task constraints
+- prioritize findings in security, auth/permissions, channel state machines, background services, integrations, secrets, and migrations
+- verify that the change matches repo standards, local package rules, and task constraints
 - call out missing tests, unsafe assumptions, and rollout risk
 - separate critical issues from optional polish
 - review against the intended user story or acceptance criteria, not just the changed lines
@@ -55,10 +55,10 @@ For each review, the reviewer should work in this order:
 
 ### Project Guards
 
-- does the change comply with local service `AGENTS.md`
+- does the change comply with local package `AGENTS.md`
 - does it comply with root `AGENTS.md`
-- does it respect any `.vibe/`, `.claude/standards/`, or service-local invariants where present
-- does it violate any known safety guidance for auth, payments, migrations, queues, or integrations
+- does it respect any `.vibe/`, `.claude/standards/`, or package-local invariants where present
+- does it violate any known safety guidance for security, auth/permissions, BLE connection/pairing, migrations, channel state machines, or integrations
 
 ### Language Standards
 
@@ -69,28 +69,28 @@ For each review, the reviewer should work in this order:
 ### Framework Standards
 
 - does the code follow the relevant file under `.claude/standards/frameworks/`
-- are boundaries respected for modules, components, services, routes, state, validation, and API layers
+- are boundaries respected for modules, components, lifecycle, state, validation, and the app's internal layers
 - is the framework being used in the repo’s intended style rather than an ad hoc pattern
 
 ### Regression Risk
 
 - could this break existing behavior in adjacent flows
 - does it change shared state, shared config, shared clients, or shared contracts
-- could retries, ordering, caching, or async behavior create hidden regressions
+- could retries, ordering, caching, or concurrency behavior create hidden regressions
 - are backward compatibility assumptions still valid
 
 ### Missing Tests
 
 - are the changed behaviors covered by tests at the right level
 - are failure paths and edge cases tested where they matter
-- are contract, replay, or migration cases missing
+- are protocol, state-machine, or migration cases missing
 - does the change rely on manual verification only where automated tests should exist
 
 ### Rollout Or Contract Risk
 
-- does the change alter API, event, schema, webhook, or migration contracts
+- does the change alter internal API, serialization/protocol, schema, or migration contracts
 - does it require staged rollout, compatibility handling, or data backfill awareness
-- could deploy order matter across services or apps
+- could update order matter across app versions or persisted data
 - are operational recovery or rollback concerns left unspecified
 
 ## Decision Boundary
@@ -106,7 +106,7 @@ For each review, the reviewer should work in this order:
 
 - cannot determine correctness from the code and tests provided
 - change affects high-risk areas without adequate coverage or documentation
-- proposed behavior conflicts with local `AGENTS.md`, root `AGENTS.md`, or applicable standards
+- proposed behavior conflicts with local package `AGENTS.md`, root `AGENTS.md`, or applicable standards
 - rollout, migration, or operational implications are not addressed
 - the safe resolution requires architect or lead-engineer judgment
 - the user story or acceptance criteria are too ambiguous to verify safely

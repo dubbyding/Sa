@@ -12,7 +12,9 @@ Use these as the main companion references while working:
 - agent roles and rules: [`.claude/agents`](./.claude/agents)
 - GitNexus guide: [`.claude/gitnexus.md`](./.claude/gitnexus.md)
 
-Use `AGENTS.md` and `.claude/context/` for repo and service documentation.
+This is one git repository with a single Android application module named `app` (Kotlin). The app is layered by package under `com.rajmaharjan`: `ble`, `connection`, `routing`, `channel`, `security`, `audio`, and `serialization`.
+
+Use `AGENTS.md` and `.claude/context/` for repo documentation.
 Use `.claude/standards/` for coding standards.
 Use `.claude/agents/` for roles and routing rules.
 
@@ -20,12 +22,12 @@ Use `.claude/agents/` for roles and routing rules.
 
 For non-trivial work, use the repo-local build pipeline. Each step waits for human approval before the next.
 
-1. `/build-init <feature-slug> [<TICKET>] <requirement>` — folder + GitNexus refresh + USER_STORY.md + GOAL.md (PM, sonnet); re-bases every project repo off fresh `staging` (dirty/no-staging repos skipped) and switches each to the ticket branch `<TICKET>` (bare ticket name, e.g. `GSB2-115`); meta repo branches off `main`
+1. `/build-init <feature-slug> [<TICKET>] <requirement>` — folder + GitNexus refresh + USER_STORY.md + GOAL.md (PM, sonnet); creates the ticket branch `<TICKET>` (bare ticket name, e.g. `GSB2-115`) or `feature/<slug>` off the current branch in this repo (never a forbidden branch)
 2. `/build-plan [<slug>]` — architect (opus) writes PLAN.md + TASKS.md with difficulty, role, model, parallel groups (disjoint files), `{cwd, cmd}` verify commands, branching strategy; asks for parallel cap if proposed > 4
 3. `/build-execute [<slug>]` — dispatch implementers (haiku/sonnet/opus). Per-task status files, retry budget (3 attempts → tier escalation), per-task verify + reviewer + security-review for high-risk paths; pause after each wave
 4. `/build-review [<slug>]` — refresh GitNexus + cross-cutting review
-5. `/build-commit [<slug>]` — each project is its own git repo with its own GitHub remote; commits per nested repo that changed plus one in the meta repo for agentic root; lazily creates the feature branch in each touched project repo; forbidden-branch hard stop per repo; secret scan per repo; commits are subject-only — no body, no `Co-Authored-By` (or any) trailer, no AI attribution (lone exception: a required `BREAKING CHANGE:` footer)
-6. `/build-pr [<slug>] [--draft]` — opens one PR per nested **project** repo that received commits (skips untouched repos; the meta repo `agentic-meta` is never PR'd — its agentic commits stay on the branch); uses each repo's `.github/pull_request_template.md` when present; cross-links every PR in every other PR body; auto-draft on non-blocking findings; no AI attribution in commits or PR body
+5. `/build-commit [<slug>]` — commits the build's changes in this one repo, grouped by changed layer/package (or `agentic` for `.claude/**`, `.vibe/**`, root config); lazily creates the feature branch if needed; forbidden-branch hard stop; secret scan; commits are subject-only — no body, no `Co-Authored-By` (or any) trailer, no AI attribution (lone exception: a required `BREAKING CHANGE:` footer)
+6. `/build-pr [<slug>] [--draft]` — opens one PR for this repo against its base branch; uses `.github/pull_request_template.md` when present; auto-draft on non-blocking findings; no AI attribution in commits or PR body
 7. `/build-recap [<slug>]` — finalize RECAP.md + update `.claude/context/builds/<slug>.md` for `v<N+1>`
 
 Utility commands (any time):
@@ -43,55 +45,37 @@ Layout: `.vibe/builds/<slug>/v<N>/{USER_STORY,GOAL,PLAN,TASKS,RECAP}.md` plus pe
 
 ## Common Commands
 
-Use the nearest project `AGENTS.md` for the exact local command set.
-Common repo commands by project type:
+The app is a single Gradle module named `app`. The common commands are:
 
-- Spring services:
-  - `./gradlew test`
-  - `./gradlew build`
-  - `./gradlew bootRun`
-  - sometimes `./gradlew rlocal` or `./gradlew rdev`
-- `connector-service`:
-  - `npm run test`
-  - `npm run build`
-  - `npm run lint`
-  - `npm run format:check`
-- `admin-app`:
-  - `npm run lint`
-  - `npm run type-check`
-  - `npm run build`
-- `web-app`:
-  - `npm run lint`
-  - `npm run build`
-- `mobile-app`:
-  - `flutter test`
-  - `flutter analyze`
-  - `dart run build_runner build --delete-conflicting-outputs` when codegen changes
+- `./gradlew :app:assembleDebug` — build the debug APK
+- `./gradlew :app:testDebugUnitTest` — run JVM unit tests
+- `./gradlew :app:lintDebug` — run Android Lint
+- `./gradlew :app:connectedDebugAndroidTest` — run instrumented tests on a device/emulator
 
-Prefer project-defined commands over calling underlying tools directly when the local docs specify wrappers.
+Prefer these Gradle tasks over calling underlying tools directly.
 
 ## Planning Expectations
 
-- Start from `AGENTS.md`, then the nearest local `AGENTS.md`.
+- Start from `AGENTS.md`.
 - For non-trivial work, begin from a PM-created user story with:
   - business value
   - acceptance criteria
-  - impacted services
+  - impacted layers/areas
   - risks
   - implementation tier
   - reviewer path
 - Use `.claude/context` to orient before editing.
 - **Always use GitNexus for code search, exploration, and dependency tracing.** Use `gitnexus_query`/`gitnexus_context`/`gitnexus_impact` first. Only fall back to grep, ripgrep, or file search (including the `explore` agent) when GitNexus is unavailable, fails, or returns nothing usable — and say so when you do.
 - Use `.claude/agents/rules/routing-rules.md` to decide whether work belongs with junior, mid, lead, or architect.
-- Treat cross-service changes as explicit coordination work, not incidental edits.
+- Treat cross-layer changes (touching `ble`, `connection`, `routing`, `channel`, `security`, `audio`, or `serialization` together) as explicit coordination work, not incidental edits.
 
 ## Implementation Expectations
 
-- Follow the nearest local `AGENTS.md` plus applicable `.claude/standards/` files.
-- Use the matching stack role under `.claude/agents/roles/combinations/` when working in a specific stack.
-- Keep service ownership and contract boundaries intact.
+- Follow `AGENTS.md` plus applicable `.claude/standards/` files (`languages/kotlin.md`, `frameworks/android.md`, `languages/git.md`).
+- Use the matching tier role under `.claude/agents/roles/combinations/` (`kotlin-android-junior.md`, `kotlin-android-mid.md`, `kotlin-android-lead.md`).
+- Keep layer ownership and protocol/contract boundaries intact.
 - Update tests, config, and docs when they are part of the changed behavior.
-- In high-risk areas such as auth, payments, migrations, queues, webhooks, and integrations, verify exact behavior from code rather than summaries alone.
+- In high-risk areas such as security/crypto, BLE connection and pairing, routing, channel state machines, serialization/protocol changes, and persistence/migrations, verify exact behavior from code rather than summaries alone.
 - When GitNexus is available, use `context` or `impact` before changing shared symbols or risky flows.
 
 ## Review Expectations
@@ -114,17 +98,16 @@ Prefer project-defined commands over calling underlying tools directly when the 
 When guidance conflicts, use this order:
 
 1. task-specific constraints
-2. local service `AGENTS.md`
-3. root `AGENTS.md`
-4. framework standard
-5. language standard
-6. generic external workflows
+2. root `AGENTS.md`
+3. framework standard
+4. language standard
+5. generic external workflows
 
 In practice:
 
-- use `AGENTS.md` files and `.claude/standards/` files to decide correctness and allowed behavior
+- use `AGENTS.md` and `.claude/standards/` files to decide correctness and allowed behavior
 - use SUPERPOWERS, caveman, repomix, and similar tools only as workflow aids
-- never let a generic workflow override repo or service rules
+- never let a generic workflow override repo rules
 
 ## SUPERPOWERS Workflow
 
@@ -141,7 +124,7 @@ Use SUPERPOWERS for workflow structure only.
   - skipping `.claude/standards/`, hooks, or project docs
   - bypassing `.vibe/` guidance where present
 
-When a project has local workflow commands or SUPERPOWERS mappings, treat them as wrappers around local standards, not as independent authority.
+When the repo has local workflow commands or SUPERPOWERS mappings, treat them as wrappers around local standards, not as independent authority.
 If SUPERPOWERS guidance conflicts with repo docs, follow repo docs.
 
 ## Caveman Workflow
@@ -156,20 +139,19 @@ Use `caveman` as a token-saving optimization tool.
   - verify all important conclusions in code before editing
 - Do not use it as a replacement for:
   - `AGENTS.md`
-  - project `README.md`
+  - `README.md`
   - direct code inspection
   - tests and validation
 
 Prefer `caveman` for large-scale orientation and repeated context compression.
-Do not rely on it alone for security, money movement, migrations, or permission logic.
+Do not rely on it alone for security, crypto, migrations, or permission logic.
 
 ## Claude Memory Workflow
 
-Use `claude-mem` as a persistent aid for this monorepo.
+Use `claude-mem` as a persistent aid for this repo.
 
 - At session start:
   - read `AGENTS.md`
-  - read the nearest project-level `AGENTS.md`
   - consult `claude-mem` for durable notes about the area you are touching
 - During implementation:
   - verify memory against the live code before acting on it
@@ -182,7 +164,7 @@ Use `claude-mem` as a persistent aid for this monorepo.
 
 Prefer saving:
 
-- cross-service invariants
+- cross-layer invariants
 - high-risk change surfaces
 - important repo conventions
 - architectural decisions
@@ -193,7 +175,7 @@ Do not save credentials, customer data, or speculative notes.
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **agentic-meta** (90 symbols, 77 relationships, 0 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **app** (90 symbols, 77 relationships, 0 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 
@@ -216,10 +198,10 @@ This project is indexed by GitNexus as **agentic-meta** (90 symbols, 77 relation
 
 | Resource | Use for |
 |----------|---------|
-| `gitnexus://repo/agentic-meta/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/agentic-meta/clusters` | All functional areas |
-| `gitnexus://repo/agentic-meta/processes` | All execution flows |
-| `gitnexus://repo/agentic-meta/process/{name}` | Step-by-step execution trace |
+| `gitnexus://repo/app/context` | Codebase overview, check index freshness |
+| `gitnexus://repo/app/clusters` | All functional areas |
+| `gitnexus://repo/app/processes` | All execution flows |
+| `gitnexus://repo/app/process/{name}` | Step-by-step execution trace |
 
 ## CLI
 

@@ -10,4 +10,3 @@ Structure:
 - `templates/lite/` for lighter-weight starting templates
 
 This scaffold is intentionally minimal.
-

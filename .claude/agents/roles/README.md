@@ -1,6 +1,6 @@
 # Agent Roles
 
-This folder defines reusable role descriptions for future agent orchestration in this monorepo.
+This folder defines reusable role descriptions for future agent orchestration in this single-module Android/Kotlin app.
 
 Available roles:
 
@@ -21,7 +21,7 @@ Use these files as coordination defaults, not as replacements for repository rul
 Conflict handling:
 
 1. task-specific constraints
-2. local service `AGENTS.md`
+2. local package `AGENTS.md`
 3. root `AGENTS.md`
 4. framework standard
 5. language standard

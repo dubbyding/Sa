@@ -47,7 +47,7 @@ Close out the build. Refresh code intelligence, write the canonical `RECAP.md`, 
    - `Status` — `shipped`, `draft-pr`, or `escalated`
    - `Versions` — list of all `v<N>` folders for this slug
    - `Latest Version` — the version this recap is for
-   - `Affected Services / Apps` — pulled from `TASKS.md`
+   - `Affected Layers / Packages` — pulled from `TASKS.md`
    - link back to `.vibe/builds/<feature-slug>/v<latest>/RECAP.md`
 8. If `.claude/context/builds/<feature-slug>.md` already exists from `/build-init`, append the recap section rather than replacing the init metadata.
 9. Append a one-line entry to `.claude/context/builds/INDEX.md` (create if missing) with: slug, version, status, date, branch, PR URL — so all builds are discoverable.
@@ -57,7 +57,7 @@ Close out the build. Refresh code intelligence, write the canonical `RECAP.md`, 
 
 `v<N+1>` of the same feature must read this file before planning. `/build-plan` already pulls `v<N-1>/RECAP.md`; this command guarantees the file is meaningful.
 
-Other future builds touching the same services can grep `.claude/context/builds/INDEX.md` to find related prior work.
+Other future builds touching the same layers/packages can grep `.claude/context/builds/INDEX.md` to find related prior work.
 
 ## Human Gate (Required At End)
 

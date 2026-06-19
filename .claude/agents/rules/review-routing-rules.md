@@ -7,12 +7,12 @@ Goal:
 - prefer review from a different harness than the one used for implementation
 - fall back to an isolated reviewer role when no second harness is available
 
-These are reusable defaults for this monorepo.
+These are reusable defaults for this single-module Android/Kotlin app.
 
 Precedence:
 
 1. task-specific constraints
-2. local service `AGENTS.md`
+2. local package `AGENTS.md`
 3. root `AGENTS.md`
 4. framework standard
 5. language standard
@@ -70,11 +70,11 @@ When both preferred review harnesses are available:
 
 Examples:
 
-- Spring Boot or Java-heavy change:
-  - use the preferred alternative harness with the strongest backend reasoning and review depth
-- Next.js, React, or Flutter change:
-  - use the preferred alternative harness with the strongest frontend or client-app review depth
-- auth, payments, migrations, queues, or cross-service changes:
+- BLE or concurrency-heavy change:
+  - use the preferred alternative harness with the strongest reasoning and review depth for stateful, async code
+- UI or audio change:
+  - use the preferred alternative harness with the strongest client-facing review depth
+- security or protocol change:
   - use the strongest available alternative harness before falling back
 
 ## Fallback Path
@@ -98,19 +98,20 @@ Review depth should rise with risk.
 
 - low-risk local changes:
   - focused review is acceptable
-- moderate single-service or single-app changes:
+- moderate single-layer changes:
   - review behavior, tests, and boundary assumptions
 - high-risk changes:
-  - review auth, data integrity, migration safety, idempotency, retries, event ordering, and rollback assumptions
+  - review security, data integrity, migration safety, idempotency, retries, state-machine transitions, and rollback assumptions
 
 In this repo, always bias toward deeper review for:
 
-- auth and permissions
-- payouts, refunds, balances, and transaction state
-- schema migrations and data backfills
-- queues, Kafka, schedulers, and webhooks
+- security and auth/permissions
+- BLE connection/pairing and channel state machines
+- schema migrations and persistence/data backfills
+- background services and routing
+- serialization/protocol changes
 - external integrations
-- cross-service contracts
+- cross-layer contracts
 
 ## Practical Rule
 

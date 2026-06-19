@@ -1,6 +1,6 @@
 # Git Standards
 
-Commit and branch discipline for this monorepo.
+Commit and branch discipline for this repository (a single Android/Kotlin app).
 
 ## Commit Message Format
 
@@ -8,19 +8,21 @@ Base format is [Conventional Commits](https://www.conventionalcommits.org/).
 
 ### Rule
 
-- If the current branch name starts with a ticket identifier (e.g. `PROJ-123`, `PROJ-123-add-beneficiary`), use:
+- If the current branch name starts with a ticket identifier (e.g. `PROJ-123`, `PROJ-123-auto-reconnect`), use:
 
   ```
   <TICKET> (<type>)(<scope>): <short description>
   ```
 
-  - `<scope>` is **required** when the commit is bounded to one project (service or app) — use the project directory name (e.g. `account-service`, `web-app`, `connector-service`)
-  - `<scope>` is `agentic` for repo-wide agentic setup commits (`.claude/`, `.vibe/`, root `AGENTS.md`, `CLAUDE.md`, root config)
-  - `<scope>` may be omitted only when the change is genuinely cross-cutting and small (rare)
+  - `<scope>` is the affected layer package when one dominates (`ble`, `connection`,
+    `routing`, `channel`, `security`, `audio`, `serialization`), or `ui` / `build`.
+  - `<scope>` is `agentic` for repo-wide agentic-setup commits (`.claude/`, `.vibe/`,
+    root `AGENTS.md`, `CLAUDE.md`, root config).
+  - `<scope>` may be omitted only when the change is genuinely cross-cutting and small (rare).
 
   Examples:
 
-  - `PROJ-123 (feat)(account-service): add beneficiary detection by country`
+  - `PROJ-123 (feat)(routing): drop packets at ttl 0`
   - `PROJ-123 (chore)(agentic): tighten build-commit secret scan`
 
 - Otherwise, use plain Conventional Commits:
@@ -29,15 +31,15 @@ Base format is [Conventional Commits](https://www.conventionalcommits.org/).
   <type>(<scope>): <short description>
   ```
 
-  Example: `feat(account-service): add beneficiary detection by country`
+  Example: `feat(connection): auto-reconnect to known peers`
 
 ### Branch → Ticket Detection
 
 A branch is treated as ticketed when its name matches `^[A-Z][A-Z0-9]+-\d+`. Examples:
 
 - `PROJ-123` → ticket is `PROJ-123`
-- `PROJ-123-add-beneficiary` → ticket is `PROJ-123`
-- `feat/PROJ-123-add-beneficiary` → ticket is `PROJ-123`
+- `PROJ-123-auto-reconnect` → ticket is `PROJ-123`
+- `feat/PROJ-123-auto-reconnect` → ticket is `PROJ-123`
 - `main`, `feature/cleanup`, `fix-typo` → no ticket; use plain Conventional Commits
 
 When the branch matches the ticket pattern anywhere, extract the first match as the ticket.
@@ -50,7 +52,7 @@ When the branch matches the ticket pattern anywhere, extract the first match as 
 - `perf` — performance change
 - `test` — tests only
 - `docs` — docs only
-- `build` — build system, Gradle, npm, Flutter, Docker
+- `build` — build system, Gradle, dependencies
 - `ci` — CI config
 - `chore` — repo housekeeping
 - `style` — formatting only, no logic
@@ -62,7 +64,8 @@ When the branch matches the ticket pattern anywhere, extract the first match as 
 - imperative mood (`add`, `fix`, `remove`, not `added`, `fixes`, `removed`)
 - no trailing period
 - lowercase after the colon unless the first word is a proper noun
-- scope is the affected service or app when relevant: `account-service`, `userdata-api`, `transaction-service`, `notification-service`, `authentication-api`, `couponcode-service`, `connector-service`, `web-app`, `admin-app`, `mobile-app`
+- scope is the affected layer package when relevant: `ble`, `connection`, `routing`,
+  `channel`, `security`, `audio`, `serialization` (or `ui`, `build`, `agentic`)
 
 ## Body — Not Used
 
@@ -94,30 +97,30 @@ No `Refs:`, no `Reverts:`, no `Co-Authored-By` (human or AI), no other trailers.
 
 All commits are a single subject line (no body, no trailer).
 
-Ticketed branch `PROJ-456-fix-beneficiary-page-index`:
+Ticketed branch `PROJ-456-fix-route-expiry`:
 
 ```
-PROJ-456 (fix)(transaction-service): clamp page index in /transaction/beneficiary
+PROJ-456 (fix)(routing): expire stale routes after timeout
 ```
 
-Non-ticket branch `feature/sncl-card-received-fix`:
+Non-ticket branch `feature/channel-subscriptions`:
 
 ```
-fix(account-service): populate clientId from JWT on /sncl-card/received
+feat(channel): play only subscribed channels, relay the rest
 ```
 
 Plain refactor:
 
 ```
-refactor(transaction-service): extract MongoConnectionFactory
+refactor(serialization): extract binary reader for packet decode
 ```
 
 Breaking change (the lone permitted footer):
 
 ```
-feat(userdata-api)!: expose country at top level of profile response
+feat(serialization)!: add channelId field to audio packet header
 
-BREAKING CHANGE: userOnboarding.country moves to a top-level country field
+BREAKING CHANGE: audio packet layout gains a 1-byte channelId before payload
 ```
 
 ## Quick Checklist Before Committing
@@ -125,9 +128,8 @@ BREAKING CHANGE: userOnboarding.country moves to a top-level country field
 - branch name checked for ticket prefix
 - subject ≤72 chars, imperative, no period
 - type is in the allowed list
-- scope set to the affected service or app when one dominates
+- scope set to the affected layer when one dominates
 - subject-only: no body, no trailer (no `Co-Authored-By`), no footer except a required `BREAKING CHANGE:`
 - no secrets staged
 - only files relevant to this change staged
 - pre-commit hooks pass; do not use `--no-verify`
-

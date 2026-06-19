@@ -2,28 +2,28 @@
 
 ## Framework Philosophy
 
-This repository uses a structured execution model for high-risk, multi-service work.
+This repository uses a structured execution model for high-risk work in a single-module Android app.
 
 The core philosophy is:
 
 - plan before editing
 - keep ownership boundaries clear
-- make changes in the system that owns the behavior
+- make changes in the layer that owns the behavior
 - review independently
 - leave behind artifacts that make future work safer and faster
 
-This is a multi-service, multi-project monorepo.
-That means the framework is not centered on one app or one delivery path.
+This is one git repository containing one Android application module (`app`, Kotlin), layered by package under `com.rajmaharjan`: `ble`, `connection`, `routing`, `channel`, `security`, `audio`, `serialization`.
+That means the framework still leans on clear boundaries even though everything ships as one app.
 It is centered on:
 
-- service boundaries
-- communication contracts
+- layer boundaries
+- communication and protocol contracts
 - shared standards
 - explicit risk handling
 - repeatable handoff between planning, implementation, review, and recap
 
 The goal is not ceremony for its own sake.
-The goal is to reduce avoidable regressions in auth, payments, migrations, queues, webhooks, integrations, and cross-service changes.
+The goal is to reduce avoidable regressions in security, BLE connection/pairing, routing, channel state machines, serialization/protocol changes, persistence/migrations, background services, concurrency, and other cross-cutting changes.
 
 ## Lifecycle
 
@@ -43,15 +43,15 @@ For non-trivial work, the Project Manager role should convert the request into a
 - user story
 - business value
 - acceptance criteria
-- impacted services
+- impacted layers
 - risks
 - implementation tier
 - reviewer path
 
 Planning also determines:
 
-- which service or app owns the change
-- whether the change is local or cross-service
+- which layer owns the change
+- whether the change is local or cross-cutting
 - whether the work belongs with junior, mid, lead, or architect level agents
 - which standards and local docs apply
 
@@ -62,12 +62,12 @@ Implementation should follow the approved story and acceptance criteria.
 The implementer should:
 
 - work inside the correct ownership boundary
-- follow the nearest local `AGENTS.md`
+- follow the nearest `AGENTS.md`
 - use the applicable language and framework standards
 - update tests and docs when behavior changes
 - escalate if the scope, risk, or ownership changes mid-task
 
-Implementation is expected to stay aligned with the planned service boundaries and contract assumptions.
+Implementation is expected to stay aligned with the planned layer boundaries and contract assumptions.
 
 ### Review
 
@@ -92,7 +92,7 @@ Recap is the closeout stage.
 The recap should capture:
 
 - what changed
-- which services or apps were affected
+- which layers or areas were affected
 - what was verified
 - what residual risks remain
 - whether durable docs, memory, or context artifacts should be updated
@@ -125,12 +125,12 @@ Use it to answer:
 
 ### `.claude/context/`
 
-Stores human-readable repo and service reference material.
+Stores human-readable repo and layer reference material.
 
 Use it to answer:
 
-- how a service is structured
-- what APIs exist
+- how a layer is structured
+- what interfaces exist
 - what data models exist
 - what integrations exist
 - where risky areas live
@@ -184,7 +184,7 @@ They fit into every stage of the lifecycle.
 Guards help determine:
 
 - whether the task is higher risk than it first appears
-- whether multiple services or contracts are involved
+- whether multiple layers or contracts are involved
 - whether the implementation tier needs to be raised
 - whether reviewer depth needs to increase
 
@@ -192,11 +192,11 @@ Guards help determine:
 
 Guards help enforce:
 
-- service ownership
+- layer ownership
 - contract safety
 - standard compliance
 - data integrity expectations
-- safe behavior in auth, payments, migrations, jobs, and integrations
+- safe behavior in security, BLE connection/pairing, routing, channel state, migrations, and background services
 
 If an implementer discovers a violated guard or hidden risk, the work should escalate rather than continue under the old assumption set.
 
@@ -207,7 +207,7 @@ Guards are checked explicitly.
 The reviewer should verify that the change:
 
 - matches the story
-- respects repo and service rules
+- respects repo and layer rules
 - respects language and framework standards
 - does not create hidden rollout or contract risk
 
@@ -230,7 +230,7 @@ The PM should:
 - translate the user request into a user story
 - define business value
 - define acceptance criteria
-- identify impacted services
+- identify impacted layers
 - identify risks
 - recommend implementation tier
 - recommend reviewer path
@@ -239,17 +239,17 @@ The PM sets direction, but does not replace implementation or review.
 
 ### Implementer Role
 
-The implementer role is responsible for carrying out the change in the correct stack and ownership boundary.
+The implementer role is responsible for carrying out the change in the correct layer and ownership boundary.
 
 The implementer should:
 
 - follow the PM-created story
 - use the correct stack-role profile
-- follow local `AGENTS.md` and standards
+- follow the nearest `AGENTS.md` and standards
 - update tests and docs as needed
 - escalate if the task becomes broader, riskier, or more ambiguous than planned
 
-The implementer should not silently redefine the story or expand service boundaries on the fly.
+The implementer should not silently redefine the story or expand layer boundaries on the fly.
 
 ### Reviewer Role
 
@@ -285,7 +285,7 @@ If the reviewer discovers that the planned story missed a major boundary or risk
 
 ## Practical Summary
 
-This repo’s framework is built for coordinated, high-signal work in a multi-service monorepo.
+This repo’s framework is built for coordinated, high-signal work in a single-module Android app.
 
 The expected pattern is:
 
@@ -296,4 +296,3 @@ The expected pattern is:
 - recap records the result
 
 That is the intended vibe of the repository.
-

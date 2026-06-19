@@ -5,7 +5,7 @@ This directory contains repository-local Claude support material.
 ## Structure
 
 - `project-config.md`
-  - monorepo build and test command matrix
+  - build and test command set (single Gradle module)
   - environment and safety reminders
   - reviewer harness preference
   - default model tier mapping
@@ -24,8 +24,7 @@ This directory contains repository-local Claude support material.
 
 Use this folder as operational support.
 
-- `AGENTS.md` is the root behavior and boundary guide.
-- nearest local `AGENTS.md` overrides root behavior for that service or app.
+- `AGENTS.md` at the repo root is the behavior and boundary guide for this single-module app.
 - `.claude/project-config.md` is the fast operational reference for commands, model tiers, and review routing.
 - `.claude/gitnexus.md` is the fast operational reference for GitNexus setup and usage.
 

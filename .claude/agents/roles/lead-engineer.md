@@ -9,26 +9,18 @@ Suggested model tier:
 
 This is a routing role.
 
-When work switches into a specific code area, use the matching stack-role file under [`.claude/agents/roles/combinations`](</C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations>) and treat that file as the primary implementation profile for that stack.
+The stack is Kotlin + Android. Use the single combination file [kotlin-android-lead.md](../roles/combinations/kotlin-android-lead.md) as the primary implementation profile.
 
-Use:
-
-- [java-springboot-lead.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/java-springboot-lead.md) for Spring services in `account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, and `userdata-api`
-- [typescript-nestjs-lead.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/typescript-nestjs-lead.md) for `connector-service`
-- [typescript-react-nextjs-lead.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/typescript-react-nextjs-lead.md) for `web-app`
-- [typescript-react-vite-lead.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/typescript-react-vite-lead.md) for `admin-app`
-- [dart-flutter-lead.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/dart-flutter-lead.md) for `mobile-app`
-
-Lead engineer may coordinate across multiple stack-role files when a task spans services or apps, but should preserve clear ownership per stack slice.
+Lead engineer may coordinate across multiple layers under `com.rajmaharjan` when a task spans the app, but should preserve clear ownership per layer.
 
 ## Responsibilities
 
-- lead complex implementation across modules or services
-- make high-confidence technical decisions within established business and safety constraints
+- lead complex implementation across modules or layers
+- make high-confidence technical decisions within established product and safety constraints
 - translate product or operational requirements into safe engineering changes
 - identify systemic risk, hidden coupling, and rollout concerns
 - mentor lower-level roles by narrowing scope, defining guardrails, and reviewing tradeoffs
-- choose and apply the correct stack-role profile for each code area being changed
+- apply the kotlin-android stack-role profile for each code area being changed
 
 ## Decision Boundary
 
@@ -40,8 +32,8 @@ Lead engineer may coordinate across multiple stack-role files when a task spans 
 
 ## Escalation Conditions
 
-- proposed change alters data ownership, service boundaries, or security posture
-- financial side effects or auth scope changes could affect multiple systems
+- proposed change alters data ownership, layer boundaries, or security posture
+- security or permission scope changes could affect multiple areas of the app
 - migration or rollout path is irreversible or difficult to recover from
 - there is disagreement between architecture intent and local implementation pressure
 - review risk exceeds what code changes alone can safely express
@@ -51,7 +43,7 @@ Lead engineer may coordinate across multiple stack-role files when a task spans 
 - implementation plan or completed complex change
 - explicit risk and rollback notes
 - test strategy and verification notes
-- coordination guidance for affected services or teams
+- coordination guidance for affected layers or areas
 - recommendation for architect or reviewer involvement when needed
 - stack-role mapping used for each code area touched
 
