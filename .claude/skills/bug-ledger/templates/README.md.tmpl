@@ -1,0 +1,64 @@
+# Bug ledger
+
+A per-tool, in-repo, append-mostly record of bugs introduced, detected, or resolved while working on this project. Committed to git so it's shared across sessions, tools, and contributors.
+
+## Why this exists
+
+- **Honest accounting.** AI tools make mistakes. A visible ledger forces honesty and beats pretending the slate is clean.
+- **Learning loop.** Each entry's "Lesson" feeds back into agent prompts, review checklists, and CI rules so the same mistake isn't shipped twice.
+- **Quality over time.** Aggregated metrics show whether tooling is improving or regressing — the only way to judge that is to count.
+
+## Layout
+
+```
+bugs/
+├── README.md                # this file
+├── _template.md             # copy when filing a new bug
+└── <TOOL_DIR_NAME>/         # bugs touched by this tool
+    ├── METRICS.md           # aggregated counts for this tool's ledger
+    └── BUG-YYYY-MM-DD-NNN.md
+```
+
+When other AI tools start being used, each gets its own peer directory (`bugs/gemini/`, `bugs/cursor/`, etc.). Each tool maintains its own ledger.
+
+Bugs **not** attributable to a specific tool — pre-existing in the repo, or discovered by humans during code review — go in `bugs/` directly (no subdirectory) with `introducedBy: unknown` or `introducedBy: human`.
+
+## When to file an entry
+
+The agent or human that introduces, detects, or resolves a bug **must** file or update the entry **in the same session as the discovery**. Filing later means it doesn't get filed.
+
+| Trigger | Action |
+|---|---|
+| You shipped (committed) a bug, caught later in CI / review / next session | Create `bugs/<TOOL_DIR_NAME>/BUG-YYYY-MM-DD-NNN.md` with status `open`. Fill in `introducedBy*`, `detectedBy*`, root cause. |
+| You spotted a bug you didn't write | File it. Use `unknown` for `introducedBy*` if the source isn't traceable. |
+| You resolved a bug | Update its frontmatter (`status: resolved`, `resolvedBy*`, `resolvedAt`, `resolvedIn`). Update `METRICS.md` totals in the same commit. |
+| You triaged a bug as out of scope | Set `status: wontfix` with a brief reason in the Fix section. |
+
+### What counts as a bug worth filing
+
+**Yes, file it:**
+- Shipped (committed) code or content that turned out to be wrong.
+- Bug found in code from a previous session, even if you didn't write it.
+- Bug introduced and resolved within one session **only if** it took non-trivial back-and-forth or risked shipping (e.g. a security check that almost merged broken).
+
+**No, don't file:**
+- A typo immediately corrected in the same edit.
+- A type error caught by the compiler and fixed in the next iteration.
+- A draft whose mistakes the reviewer catches before commit.
+
+The point is to track what *escapes* — things that, but for some catch, would have shipped wrong. In-session noise just buries the signal.
+
+## Filing format
+
+1. Copy `_template.md` to `bugs/<TOOL_DIR_NAME>/BUG-YYYY-MM-DD-NNN.md`. `NNN` increments within the day, zero-padded (`001`, `002`, …).
+2. Fill in **all** frontmatter fields. `<empty until resolved>` placeholders are fine for unresolved bugs; replace them when you resolve.
+3. Write the prose sections. Keep them tight — 1–4 sentences per section, no narrative essays.
+4. The **Lesson** section is non-optional. If you can't articulate a lesson, the bug isn't useful to the ledger.
+5. Update `bugs/<TOOL_DIR_NAME>/METRICS.md` in the same commit. {{IF SCRIPT: regenerate via `pnpm run bugs:metrics`; don't hand-edit}}{{IF NO SCRIPT: maintain by hand — bump the totals at the top of the file}}.
+
+## What this ledger is not
+
+- **Not a public roadmap or feature tracker.** This is for defects only — things that are wrong, not things you want to add.
+- **Not a substitute for git history.** Resolved bugs reference commits; the ledger annotates, it doesn't duplicate.
+- **Not a postmortem template.** For incidents that affect users, use a separate postmortem doc — the bug ledger is for code-level defects.
+

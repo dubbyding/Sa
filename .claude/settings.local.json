@@ -1,0 +1,76 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git *)",
+      "Bash(ls *)",
+      "Bash(cat *)",
+      "Bash(head *)",
+      "Bash(tail *)",
+      "Bash(find *)",
+      "Bash(grep *)",
+      "Bash(xargs grep *)",
+      "Bash(grep -E *)",
+      "Bash(grep -v *)",
+      "Bash(grep -r *)",
+      "Bash(grep -l *)",
+      "Bash(grep -n *)",
+      "Bash(grep -i *)",
+      "Bash(grep -c *)",
+      "Bash(grep -o *)",
+      "Bash(wc *)",
+      "Bash(echo *)",
+      "Bash(pwd)",
+      "Bash(which *)",
+      "Bash(node *)",
+      "Bash(npm run lint)",
+      "Bash(npm run build)",
+      "Bash(npm run type-check)",
+      "Bash(npm run check)",
+      "Bash(npm run format:check)",
+      "Bash(npm test)",
+      "Bash(npm run test*)",
+      "Bash(npx gitnexus *)",
+      "Bash(npx claude-mem *)",
+      "Bash(flutter analyze)",
+      "Bash(flutter test)",
+      "Bash(./gradlew test)",
+      "Bash(./gradlew build)",
+      "Bash(./gradlew check)",
+      "Bash(./gradlew dependencies)",
+      "Bash(GITNEXUS_NO_GITIGNORE=1 npx gitnexus analyze --skills --skip-agents-md -f)",
+      "Skill(update-config)",
+      "Skill(update-config:*)",
+      "Bash(codex --version)"
+    ]
+  },
+  "enabledMcpjsonServers": [
+    "gitnexus"
+  ],
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '{\"systemMessage\": \"WORKFLOW: For non-trivial implementation tasks, invoke superpowers:writing-plans BEFORE writing code. When executing a plan, use superpowers:subagent-driven-development (preferred) or superpowers:executing-plans. These skills are not optional.\"}'",
+            "shell": "bash",
+            "statusMessage": "Loading workflow reminders..."
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -qiE '\\b(implement|build|create|add|fix|refactor|update|develop|migrate|feature)\\b' && echo '{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"SKILL GATE: Implementation task detected. You MUST invoke superpowers:writing-plans before writing code. Do not skip the planning step for non-trivial work.\"}}' || true",
+            "shell": "bash"
+          }
+        ]
+      }
+    ]
+  },
+  "enableAllProjectMcpServers": true
+}
+

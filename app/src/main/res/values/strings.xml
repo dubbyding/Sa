@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Sā</string>
+    <string name="tagline">BLE mesh audio intercom</string>
+</resources>
