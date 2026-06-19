@@ -4,8 +4,8 @@ Status: company-customizable standard
 
 Used in:
 
-- `xunoapp`
-- `xunoapp/packages/design_system`
+- `mobile-app`
+- `mobile-app/packages/design_system`
 
 This standard is for the Flutter applications and shared design-system package in this repo. It should be tuned by the team, but it should preserve clear feature boundaries and keep platform integrations behind stable wrappers.
 

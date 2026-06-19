@@ -11,11 +11,11 @@ Used in:
 - `transaction-service`
 - `userdata-api`
 
-This standard is for the Spring Boot services in this repo. It is intentionally opinionated toward the existing Xuno service layout and should be adapted as team conventions evolve.
+This standard is for the Spring Boot services in this repo. It is intentionally opinionated toward the existing the project service layout and should be adapted as team conventions evolve.
 
 ## Naming Conventions
 
-- Package names should stay under the service root package already in use, typically `co.xuno.api.*`.
+- Package names should stay under the service root package already in use, typically `com.example.api.*`.
 - Class names should reflect role and domain together, for example `PlaidController`, `RefreshTokenServiceImpl`, `TransactionEventListener`.
 - Use suffixes consistently for framework-facing types:
   - `Controller`
@@ -187,7 +187,7 @@ Wrong — wildcard, missing blank line, out of order:
 ```java
 import java.util.*;
 import java.time.Instant;
-import co.xuno.order.OrderRepository;
+import com.example.order.OrderRepository;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.when;
 ```
@@ -199,7 +199,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
-import co.xuno.order.OrderRepository;
+import com.example.order.OrderRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -262,7 +262,7 @@ Wrong:
 ```java
 if (count == 0) { ... }
 if (status == OrderStatus.PENDING) { ... }
-if (email.equals("admin@xuno.com")) { ... }   // NPE if email is null
+if (email.equals("admin@workspace.com")) { ... }   // NPE if email is null
 if (user != null && user.getRole().equals("ADMIN")) { ... }
 ```
 
@@ -271,7 +271,7 @@ Right:
 ```java
 if (0 == count) { ... }
 if (OrderStatus.PENDING == status) { ... }
-if ("admin@xuno.com".equals(email)) { ... }
+if ("admin@workspace.com".equals(email)) { ... }
 if (null != user && "ADMIN".equals(user.getRole())) { ... }
 ```
 
@@ -525,7 +525,7 @@ import org.hamcrest.MatcherAssert;   // keep qualified
 @Test
 void demo() {
     assertThat(user.getName()).isEqualTo("alice");                 // AssertJ (preferred, static-imported)
-    MatcherAssert.assertThat(user.getEmail(), endsWith("@xuno"));  // Hamcrest (qualified — no collision)
+    MatcherAssert.assertThat(user.getEmail(), endsWith("@workspace"));  // Hamcrest (qualified — no collision)
 }
 ```
 
@@ -550,7 +550,7 @@ Exception — class prefix carries meaning, keep it:
 
 ```java
 // Wrong — bare PENDING loses the enum type and reads as a free-floating constant.
-import static co.xuno.order.OrderStatus.PENDING;
+import static com.example.order.OrderStatus.PENDING;
 if (PENDING == status) { ... }
 
 // Right — the enum prefix is documentation.
@@ -734,11 +734,11 @@ Authority: standard-tier. Enforced at code review (Check 3 "Language standards")
 
 ### 14. Custom exceptions extend the project base exception, not raw `RuntimeException`
 
-A domain/utility exception must extend the shared base `co.xuno.api.common.exceptions.XunoException` (not bare `RuntimeException`/`IllegalStateException`), so it carries the uniform `HttpStatus` + error-enum/`DataError` payload the global handler maps to a `ResultBuilder` response — one consistent error contract across the service. Extending raw `RuntimeException` bypasses that mapping and yields an opaque 500 with no structured body.
+A domain/utility exception must extend the shared base `com.example.api.common.exceptions.AppException` (not bare `RuntimeException`/`IllegalStateException`), so it carries the uniform `HttpStatus` + error-enum/`DataError` payload the global handler maps to a `ResultBuilder` response — one consistent error contract across the service. Extending raw `RuntimeException` bypasses that mapping and yields an opaque 500 with no structured body.
 
-- New exceptions `extends XunoException`; call `super(<HttpStatus>, <ErrorEnum>, params…)` per the base constructor (follow an existing one such as `TransactionAbortException` as the reference shape).
-- Composes with §10: validate caller inputs by throwing an explicit, *handleable* exception — and that exception should be a `XunoException` subtype.
-- A genuinely internal/unrecoverable invariant may still use `IllegalStateException`, but anything a caller or the HTTP layer can surface goes through `XunoException`.
+- New exceptions `extends AppException`; call `super(<HttpStatus>, <ErrorEnum>, params…)` per the base constructor (follow an existing one such as `TransactionAbortException` as the reference shape).
+- Composes with §10: validate caller inputs by throwing an explicit, *handleable* exception — and that exception should be a `AppException` subtype.
+- A genuinely internal/unrecoverable invariant may still use `IllegalStateException`, but anything a caller or the HTTP layer can surface goes through `AppException`.
 
 Authority: standard-tier. Enforced at code review (Check 3 "Language standards").
 

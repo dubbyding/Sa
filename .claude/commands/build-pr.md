@@ -2,7 +2,7 @@
 
 ## Action
 
-This monorepo is a workspace of independent git repos (each project + the meta repo). This command opens **one PR per nested *project* repo that received commits** in `/build-commit`. Untouched repos get no PR. The meta repo (`xuno-agentic`) is **never** PR'd — its agentic-setup commits land directly on the target branch without a pull request. Cross-links every PR in every other PR body so reviewers can navigate the set.
+This monorepo is a workspace of independent git repos (each project + the meta repo). This command opens **one PR per nested *project* repo that received commits** in `/build-commit`. Untouched repos get no PR. The meta repo (`agentic-meta`) is **never** PR'd — its agentic-setup commits land directly on the target branch without a pull request. Cross-links every PR in every other PR body so reviewers can navigate the set.
 
 ## Required Input
 
@@ -15,7 +15,7 @@ This monorepo is a workspace of independent git repos (each project + the meta r
 
 - `/build-commit` landed at least one commit in at least one repo on the target branch
 - the target branch in each touched repo is not in the forbidden list
-- `gh` CLI is available and authenticated for `github.com/xuno-inc`
+- `gh` CLI is available and authenticated for `github.com/your-org`
 
 ## Forbidden Source Branches — Hard Stop (Per Repo)
 
@@ -27,13 +27,13 @@ Stop if any touched repo violates this.
 
 ## Repository Layout
 
-- Meta repo (`xuno-agentic`): GitHub repo `xuno-inc/xuno-agentic` — owns the agentic setup. **Excluded from PR creation** (committed-only, never PR'd).
-- Project repos: each is `xuno-inc/<project-name>` with `<project>/.git` and `<project>/origin`
-- Per-project PR templates exist for `xuno-webapp`, `xuno-admin`, `xunoapp`. Backend services use the fallback below.
+- Meta repo (`agentic-meta`): GitHub repo `your-org/agentic-meta` — owns the agentic setup. **Excluded from PR creation** (committed-only, never PR'd).
+- Project repos: each is `your-org/<project-name>` with `<project>/.git` and `<project>/origin`
+- Per-project PR templates exist for `web-app`, `admin-app`, `mobile-app`. Backend services use the fallback below.
 
 ## Meta Repo Exclusion — Hard Rule
 
-The meta repo `xuno-agentic` is **never** opened as a PR by this command, even when it has new commits on the target branch. Its agentic-setup changes (`.claude/**`, `.vibe/**`, root configs) stay on the branch as direct commits. Every step below that enumerates "touched repos" means **project repos only** — skip `xuno-agentic` in detection, the human gate, PR creation, and cross-linking.
+The meta repo `agentic-meta` is **never** opened as a PR by this command, even when it has new commits on the target branch. Its agentic-setup changes (`.claude/**`, `.vibe/**`, root configs) stay on the branch as direct commits. Every step below that enumerates "touched repos" means **project repos only** — skip `agentic-meta` in detection, the human gate, PR creation, and cross-linking.
 
 ## Steps
 
@@ -41,7 +41,7 @@ The meta repo `xuno-agentic` is **never** opened as a PR by this command, even w
 2. Parse `--draft` from `$ARGUMENTS`.
 3. Capture `<target-branch>` = meta-repo current branch.
 4. **Detect which repos have new commits on `<target-branch>`** (versus their default base):
-   - for each **project repo** (NOT the meta repo `xuno-agentic` — it is excluded from PRs): `git -C <repo> log <base>..HEAD --oneline` where `<base>` is the repo's default branch (typically `main`; from `PLAN.md` if architect declared a non-default base for a repo)
+   - for each **project repo** (NOT the meta repo `agentic-meta` — it is excluded from PRs): `git -C <repo> log <base>..HEAD --oneline` where `<base>` is the repo's default branch (typically `main`; from `PLAN.md` if architect declared a non-default base for a repo)
    - keep only repos with at least one commit
    - if no project repo has new commits → stop with "nothing to PR"
 5. **Forbidden-branch check** on each touched repo. Stop on any hit.
@@ -62,9 +62,9 @@ The meta repo `xuno-agentic` is **never** opened as a PR by this command, even w
 9. **Human gate before opening any PR**:
 
    > About to open PRs in these repos on branch `<target-branch>`:
-   >   1. xuno-inc/account-service (3 commits)        template: fallback
-   >   2. xuno-inc/xuno-webapp (1 commit)             template: xuno-webapp/.github/pull_request_template.md
-   > (meta repo xuno-agentic committed on branch, NOT PR'd)
+   >   1. your-org/account-service (3 commits)        template: fallback
+   >   2. your-org/web-app (1 commit)             template: web-app/.github/pull_request_template.md
+   > (meta repo agentic-meta committed on branch, NOT PR'd)
    > Draft mode: <yes/no>. Proceed?
 
    Wait for approval.
@@ -91,7 +91,7 @@ The meta repo `xuno-agentic` is **never** opened as a PR by this command, even w
       ## Related PRs
       <placeholder — filled in after all PRs are opened>
       ```
-    - fill template fields from the build artifacts, **scoped to this repo only** (e.g. don't list `xuno-webapp` test changes in the `account-service` PR)
+    - fill template fields from the build artifacts, **scoped to this repo only** (e.g. don't list `web-app` test changes in the `account-service` PR)
     - draft the PR title per `.claude/standards/languages/git.md`:
       - ticketed branch → `<TICKET> (<type>)(<scope>): <short summary>` where scope = repo dir name
       - non-ticket → `<type>(<scope>): <short summary>`
@@ -122,9 +122,9 @@ The meta repo `xuno-agentic` is **never** opened as a PR by this command, even w
 After all PRs open, stop and ask the user:
 
 > N PRs opened on branch `<target-branch>`:
->   <url1>  xuno-inc/account-service  (draft: yes/no)
->   <url2>  xuno-inc/xuno-webapp      (draft: yes/no)
-> (meta repo xuno-agentic committed on branch, not PR'd)
+>   <url1>  your-org/account-service  (draft: yes/no)
+>   <url2>  your-org/web-app      (draft: yes/no)
+> (meta repo agentic-meta committed on branch, not PR'd)
 > Cross-links populated. Proceed to `/build-recap`, or stop?
 
 ## Output

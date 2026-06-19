@@ -9,7 +9,7 @@ Create a versioned build folder at `.vibe/builds/<feature-slug>/v<N>/`, create t
 `$ARGUMENTS` format: `<feature-slug> [<TICKET>] <requirement-text>`
 
 - `<feature-slug>` is short kebab-case (e.g. `beneficiary-detection`, `sncl-expiry`). **First token.**
-- `<TICKET>` is optional. If the second token matches `^[A-Z][A-Z0-9]+-\d+` (e.g. `XUNO-123`), treat it as the ticket. Otherwise it's part of the requirement.
+- `<TICKET>` is optional. If the second token matches `^[A-Z][A-Z0-9]+-\d+` (e.g. `PROJ-123`), treat it as the ticket. Otherwise it's part of the requirement.
 - `<requirement-text>` is the rest of `$ARGUMENTS`.
 
 If `<feature-slug>` is missing, stop and ask the user.
@@ -33,7 +33,7 @@ If `<feature-slug>` is missing, stop and ask the user.
      - else → `feature/<feature-slug>`
    - forbidden source branches to commit on (applies to every repo, enforced again at commit time): `main`, `master`, `dev`, `develop`, `qa`, `staging`, `stage`, `prod`, `production`, `uat`, `release`, `release/*`, `hotfix/*`. The target branch must not resolve to a forbidden name — stop if it does.
 
-   - **Per project repo** (`account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, `userdata-api`, `Xonnector`, `xuno-webapp`, `xuno-admin`, `xunoapp`) — each is an independent git repo with its own `origin`. For each in turn:
+   - **Per project repo** (`account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, `userdata-api`, `connector-service`, `web-app`, `admin-app`, `mobile-app`) — each is an independent git repo with its own `origin`. For each in turn:
      1. **Dirty-tree guard (hard skip):** run `git -C <project> status --porcelain`. If non-empty, **do not touch this repo** — warn the user (`<project>: uncommitted changes, skipping staging reset; resolve manually`) and move on. Never clobber working changes.
      2. `git -C <project> fetch origin staging`
      3. If the repo has no `staging` branch (local or `origin/staging`), warn (`<project>: no staging branch, skipped`) and move on — do not invent one.
@@ -44,7 +44,7 @@ If `<feature-slug>` is missing, stop and ask the user.
         - else → `git -C <project> checkout -b <target-branch>` (branches off the just-pulled `staging`)
      7. Report the resulting branch per repo.
 
-   - **Meta repo (`xuno-agentic`):** its base is its own default branch (`main`), not `staging`. If the current branch is forbidden, `git checkout -b <target-branch>`; if `<target-branch>` already exists, check it out instead. (Do not run the staging flow against the meta repo.)
+   - **Meta repo (`agentic-meta`):** its base is its own default branch (`main`), not `staging`. If the current branch is forbidden, `git checkout -b <target-branch>`; if `<target-branch>` already exists, check it out instead. (Do not run the staging flow against the meta repo.)
 
    - Summarize at the end: which repos were moved to `<target-branch>`, which were skipped (dirty or no-staging), and the meta-repo branch.
 5. **Refresh code intelligence**:

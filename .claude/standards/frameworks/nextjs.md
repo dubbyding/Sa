@@ -4,7 +4,7 @@ Status: company-customizable standard
 
 Used in:
 
-- `xuno-webapp`
+- `web-app`
 
 This standard is for the customer-facing Next.js app in this repo. It should be refined around the team’s preferred app-router practices, but it should keep server and client responsibilities explicit.
 

@@ -32,8 +32,8 @@ Add `--embeddings` to enable semantic search (slower; off by default).
 
 Project-scoped MCP configs are committed at:
 
-- [`.codex/config.toml`](</C:/Users/Lenovo/Documents/xuno/backend/.codex/config.toml>)
-- [`.mcp.json`](</C:/Users/Lenovo/Documents/xuno/backend/.mcp.json>) for Claude Code project-local MCP config on Windows
+- [`.codex/config.toml`](</C:/Users/Lenovo/Documents/workspace/.codex/config.toml>)
+- [`.mcp.json`](</C:/Users/Lenovo/Documents/workspace/.mcp.json>) for Claude Code project-local MCP config on Windows
 
 Because GitNexus is now installed locally in this repo, both configs point to the local binary:
 
@@ -72,7 +72,7 @@ Use GitNexus for repo understanding and risk analysis, especially in:
 - `transaction-service`
 - `userdata-api`
 - `account-service`
-- `Xonnector`
+- `connector-service`
 
 Recommended usage pattern:
 

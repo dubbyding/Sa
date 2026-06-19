@@ -4,8 +4,8 @@ Status: company-customizable standard
 
 Used in:
 
-- `xunoapp`
-- `xunoapp/packages/design_system`
+- `mobile-app`
+- `mobile-app/packages/design_system`
 
 This standard is for the Flutter mobile and web app code in this repo. It follows the current structure of entrypoint flavors, DI via `get_it`, generated models, shared design-system code, and bloc or cubit driven state.
 

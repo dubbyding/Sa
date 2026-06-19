@@ -4,9 +4,9 @@ Status: company-customizable standard
 
 Used in:
 
-- `Xonnector`
-- `xuno-admin`
-- `xuno-webapp`
+- `connector-service`
+- `admin-app`
+- `web-app`
 
 This standard covers both NestJS backend code and React-based frontend code in this repo. Teams should refine it to fit shared expectations without erasing the different needs of service and app code.
 
@@ -84,7 +84,7 @@ This standard covers both NestJS backend code and React-based frontend code in t
 ## Dependency Rules
 
 - Prefer the frameworks and libraries already standard in each project:
-  - NestJS patterns in `Xonnector`
+  - NestJS patterns in `connector-service`
   - React plus existing state and validation choices in the frontend apps
 - New dependencies need a clear reason that the current stack cannot satisfy cleanly.
 - Avoid adding overlapping libraries for:

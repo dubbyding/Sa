@@ -4,8 +4,8 @@ Status: company-customizable standard
 
 Used in:
 
-- `xuno-admin`
-- `xuno-webapp`
+- `admin-app`
+- `web-app`
 
 This standard covers React usage across the frontend apps in this repo. It should be customized per app where necessary, but the team should try to preserve consistent component and state patterns across both codebases.
 
@@ -20,8 +20,8 @@ This standard covers React usage across the frontend apps in this repo. It shoul
 ## State Management Guidance
 
 - Prefer the state tool already established by the owning app:
-  - existing stores in `xuno-webapp`
-  - Redux Toolkit in `xuno-admin`
+  - existing stores in `web-app`
+  - Redux Toolkit in `admin-app`
 - Keep state close to its owner. Local component state is preferred for purely local UI concerns.
 - Promote state to shared stores only when it is cross-route, cross-feature, or needed for coordinated async flows.
 - Avoid duplicated sources of truth between store state, server state, and derived UI state.

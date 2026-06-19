@@ -25,7 +25,7 @@ For non-trivial work, use the repo-local build pipeline. Each step waits for hum
 3. `/build-execute [<slug>]` — dispatch implementers (haiku/sonnet/opus). Per-task status files, retry budget (3 attempts → tier escalation), per-task verify + reviewer + security-review for high-risk paths; pause after each wave
 4. `/build-review [<slug>]` — refresh GitNexus + cross-cutting review
 5. `/build-commit [<slug>]` — each project is its own git repo with its own GitHub remote; commits per nested repo that changed plus one in the meta repo for agentic root; lazily creates the feature branch in each touched project repo; forbidden-branch hard stop per repo; secret scan per repo; commits are subject-only — no body, no `Co-Authored-By` (or any) trailer, no AI attribution (lone exception: a required `BREAKING CHANGE:` footer)
-6. `/build-pr [<slug>] [--draft]` — opens one PR per nested **project** repo that received commits (skips untouched repos; the meta repo `xuno-agentic` is never PR'd — its agentic commits stay on the branch); uses each repo's `.github/pull_request_template.md` when present; cross-links every PR in every other PR body; auto-draft on non-blocking findings; no AI attribution in commits or PR body
+6. `/build-pr [<slug>] [--draft]` — opens one PR per nested **project** repo that received commits (skips untouched repos; the meta repo `agentic-meta` is never PR'd — its agentic commits stay on the branch); uses each repo's `.github/pull_request_template.md` when present; cross-links every PR in every other PR body; auto-draft on non-blocking findings; no AI attribution in commits or PR body
 7. `/build-recap [<slug>]` — finalize RECAP.md + update `.claude/context/builds/<slug>.md` for `v<N+1>`
 
 Utility commands (any time):
@@ -51,19 +51,19 @@ Common repo commands by project type:
   - `./gradlew build`
   - `./gradlew bootRun`
   - sometimes `./gradlew rlocal` or `./gradlew rdev`
-- `Xonnector`:
+- `connector-service`:
   - `npm run test`
   - `npm run build`
   - `npm run lint`
   - `npm run format:check`
-- `xuno-admin`:
+- `admin-app`:
   - `npm run lint`
   - `npm run type-check`
   - `npm run build`
-- `xuno-webapp`:
+- `web-app`:
   - `npm run lint`
   - `npm run build`
-- `xunoapp`:
+- `mobile-app`:
   - `flutter test`
   - `flutter analyze`
   - `dart run build_runner build --delete-conflicting-outputs` when codegen changes
@@ -193,7 +193,7 @@ Do not save credentials, customer data, or speculative notes.
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **xuno-agentic** (90 symbols, 77 relationships, 0 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **agentic-meta** (90 symbols, 77 relationships, 0 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 
@@ -216,10 +216,10 @@ This project is indexed by GitNexus as **xuno-agentic** (90 symbols, 77 relation
 
 | Resource | Use for |
 |----------|---------|
-| `gitnexus://repo/xuno-agentic/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/xuno-agentic/clusters` | All functional areas |
-| `gitnexus://repo/xuno-agentic/processes` | All execution flows |
-| `gitnexus://repo/xuno-agentic/process/{name}` | Step-by-step execution trace |
+| `gitnexus://repo/agentic-meta/context` | Codebase overview, check index freshness |
+| `gitnexus://repo/agentic-meta/clusters` | All functional areas |
+| `gitnexus://repo/agentic-meta/processes` | All execution flows |
+| `gitnexus://repo/agentic-meta/process/{name}` | Step-by-step execution trace |
 
 ## CLI
 

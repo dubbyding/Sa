@@ -50,13 +50,13 @@ Dispatch the `architect` role as an Opus sub-agent. Architect reads the requirem
 
 ## Cross-Project Blast Radius (Multi-Repo Impact)
 
-Before finalizing tasks, the architect MUST assess blast radius across **every repo the change touches**, not only the primary service. The xuno services are separate repos that talk via REST + Kafka, so a single change frequently ripples across projects.
+Before finalizing tasks, the architect MUST assess blast radius across **every repo the change touches**, not only the primary service. The project services are separate repos that talk via REST + Kafka, so a single change frequently ripples across projects.
 
 Procedure (do all four):
 
-1. **Discover which repos are in play.** Cross-repo search via the GitNexus `xuno` group:
-   - MCP: `query({repo: "@xuno", query: "<concept>"})` (group mode — results merged across all 9 member repos)
-   - CLI: `node .gitnexus/run.cjs group query xuno "<concept>"`
+1. **Discover which repos are in play.** Cross-repo search via the GitNexus `project` group:
+   - MCP: `query({repo: "@workspace", query: "<concept>"})` (group mode — results merged across all 9 member repos)
+   - CLI: `node .gitnexus/run.cjs group query project "<concept>"`
    - This is **ranked retrieval (discovery), not exhaustive** — use it to identify candidate repos, then drill in. It will not hand you the whole multi-repo truth in one call.
 2. **Per-repo `impact` on each shared/changed symbol — IN THAT SYMBOL'S OWN REPO.** For every symbol you plan to modify: `impact({repo: "<repo>", target: "<symbol>", direction: "upstream"})`. Single-repo `impact` is the **reliable** blast-radius tool. Report direct callers, affected processes, and risk per repo.
 3. **Trace cross-service seams by reading code.** For each REST hop (client ↔ controller) and Kafka event (producer ↔ consumer) that crosses a repo boundary: confirm the downstream consumer from code, then run per-repo `impact` on the consumer-side handler **in its own repo**. Do NOT rely on the group's cross-repo `impact` / contract bridge — it does not reliably surface cross-repo links in this GitNexus build (most contracts resolve to synthetic uids; the bridge reader is defective). Treat any group cross-repo impact result as a hint only, never as an authoritative blast-radius claim.
@@ -109,21 +109,21 @@ By stack:
   ```
   { cwd: <service-dir>, cmd: ./gradlew clean test build }
   ```
-- `typescript-nestjs` (`Xonnector`):
+- `typescript-nestjs` (`connector-service`):
   ```
-  { cwd: Xonnector, cmd: npm run lint && npm run build && npm run test }
+  { cwd: connector-service, cmd: npm run lint && npm run build && npm run test }
   ```
-- `typescript-next` (`xuno-webapp`):
+- `typescript-next` (`web-app`):
   ```
-  { cwd: xuno-webapp, cmd: npm run lint && npm run build }
+  { cwd: web-app, cmd: npm run lint && npm run build }
   ```
-- `typescript-vite` (`xuno-admin`):
+- `typescript-vite` (`admin-app`):
   ```
-  { cwd: xuno-admin, cmd: npm run lint && npm run type-check && npm run build }
+  { cwd: admin-app, cmd: npm run lint && npm run type-check && npm run build }
   ```
-- `dart-flutter` (`xunoapp`):
+- `dart-flutter` (`mobile-app`):
   ```
-  { cwd: xunoapp, cmd: flutter analyze && flutter test }
+  { cwd: mobile-app, cmd: flutter analyze && flutter test }
   ```
 
 If a task spans multiple stacks, list one `{cwd, cmd}` pair per stack. Architect must check each project's nearest `AGENTS.md` for stricter local commands and use those when they exist.

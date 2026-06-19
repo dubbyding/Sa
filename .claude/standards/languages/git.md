@@ -8,20 +8,20 @@ Base format is [Conventional Commits](https://www.conventionalcommits.org/).
 
 ### Rule
 
-- If the current branch name starts with a ticket identifier (e.g. `XUNO-123`, `XUNO-123-add-beneficiary`), use:
+- If the current branch name starts with a ticket identifier (e.g. `PROJ-123`, `PROJ-123-add-beneficiary`), use:
 
   ```
   <TICKET> (<type>)(<scope>): <short description>
   ```
 
-  - `<scope>` is **required** when the commit is bounded to one project (service or app) — use the project directory name (e.g. `account-service`, `xuno-webapp`, `Xonnector`)
+  - `<scope>` is **required** when the commit is bounded to one project (service or app) — use the project directory name (e.g. `account-service`, `web-app`, `connector-service`)
   - `<scope>` is `agentic` for repo-wide agentic setup commits (`.claude/`, `.vibe/`, root `AGENTS.md`, `CLAUDE.md`, root config)
   - `<scope>` may be omitted only when the change is genuinely cross-cutting and small (rare)
 
   Examples:
 
-  - `XUNO-123 (feat)(account-service): add beneficiary detection by country`
-  - `XUNO-123 (chore)(agentic): tighten build-commit secret scan`
+  - `PROJ-123 (feat)(account-service): add beneficiary detection by country`
+  - `PROJ-123 (chore)(agentic): tighten build-commit secret scan`
 
 - Otherwise, use plain Conventional Commits:
 
@@ -35,9 +35,9 @@ Base format is [Conventional Commits](https://www.conventionalcommits.org/).
 
 A branch is treated as ticketed when its name matches `^[A-Z][A-Z0-9]+-\d+`. Examples:
 
-- `XUNO-123` → ticket is `XUNO-123`
-- `XUNO-123-add-beneficiary` → ticket is `XUNO-123`
-- `feat/XUNO-123-add-beneficiary` → ticket is `XUNO-123`
+- `PROJ-123` → ticket is `PROJ-123`
+- `PROJ-123-add-beneficiary` → ticket is `PROJ-123`
+- `feat/PROJ-123-add-beneficiary` → ticket is `PROJ-123`
 - `main`, `feature/cleanup`, `fix-typo` → no ticket; use plain Conventional Commits
 
 When the branch matches the ticket pattern anywhere, extract the first match as the ticket.
@@ -62,7 +62,7 @@ When the branch matches the ticket pattern anywhere, extract the first match as 
 - imperative mood (`add`, `fix`, `remove`, not `added`, `fixes`, `removed`)
 - no trailing period
 - lowercase after the colon unless the first word is a proper noun
-- scope is the affected service or app when relevant: `account-service`, `userdata-api`, `transaction-service`, `notification-service`, `authentication-api`, `couponcode-service`, `Xonnector`, `xuno-webapp`, `xuno-admin`, `xunoapp`
+- scope is the affected service or app when relevant: `account-service`, `userdata-api`, `transaction-service`, `notification-service`, `authentication-api`, `couponcode-service`, `connector-service`, `web-app`, `admin-app`, `mobile-app`
 
 ## Body — Not Used
 
@@ -94,10 +94,10 @@ No `Refs:`, no `Reverts:`, no `Co-Authored-By` (human or AI), no other trailers.
 
 All commits are a single subject line (no body, no trailer).
 
-Ticketed branch `XUNO-456-fix-beneficiary-page-index`:
+Ticketed branch `PROJ-456-fix-beneficiary-page-index`:
 
 ```
-XUNO-456 (fix)(transaction-service): clamp page index in /transaction/beneficiary
+PROJ-456 (fix)(transaction-service): clamp page index in /transaction/beneficiary
 ```
 
 Non-ticket branch `feature/sncl-card-received-fix`:

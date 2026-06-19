@@ -9,15 +9,15 @@ Suggested model tier:
 
 This is a routing role.
 
-When work switches into a specific code area, use the matching stack-role file under [`.claude/agents/roles/combinations`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations>) and treat that file as the primary implementation profile for that stack.
+When work switches into a specific code area, use the matching stack-role file under [`.claude/agents/roles/combinations`](</C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations>) and treat that file as the primary implementation profile for that stack.
 
 Use:
 
-- [java-springboot-lead.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/java-springboot-lead.md) for Spring services in `account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, and `userdata-api`
-- [typescript-nestjs-lead.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/typescript-nestjs-lead.md) for `Xonnector`
-- [typescript-react-nextjs-lead.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/typescript-react-nextjs-lead.md) for `xuno-webapp`
-- [typescript-react-vite-lead.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/typescript-react-vite-lead.md) for `xuno-admin`
-- [dart-flutter-lead.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/dart-flutter-lead.md) for `xunoapp`
+- [java-springboot-lead.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/java-springboot-lead.md) for Spring services in `account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, and `userdata-api`
+- [typescript-nestjs-lead.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/typescript-nestjs-lead.md) for `connector-service`
+- [typescript-react-nextjs-lead.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/typescript-react-nextjs-lead.md) for `web-app`
+- [typescript-react-vite-lead.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/typescript-react-vite-lead.md) for `admin-app`
+- [dart-flutter-lead.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/dart-flutter-lead.md) for `mobile-app`
 
 Lead engineer may coordinate across multiple stack-role files when a task spans services or apps, but should preserve clear ownership per stack slice.
 

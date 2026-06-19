@@ -1,6 +1,6 @@
 # GUARDS
 
-These are repository-level safety guards for the Xuno monorepo.
+These are repository-level safety guards for the this monorepo.
 
 This is a multi-service, multi-project repo.
 Guards must therefore protect not only local code correctness, but also:

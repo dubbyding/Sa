@@ -47,7 +47,7 @@ Build Pipeline — run in order, each step waits for human approval
        → next: /build-commit
 
   5. /build-commit [<feature-slug>]
-       Each project (account-service, xuno-webapp, ...) is its own
+       Each project (account-service, web-app, ...) is its own
        git repo with its own GitHub remote. Commits per nested repo
        that changed, plus one in the meta repo for agentic root
        (.claude/**, .vibe/**, root configs). Untouched repos get no

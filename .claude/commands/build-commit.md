@@ -2,7 +2,7 @@
 
 ## Action
 
-Each project under this monorepo is its own git repository with its own GitHub remote (`account-service`, `xuno-webapp`, etc.). The repo root (`xuno-agentic`) is also its own git repo and holds the agentic setup (`.claude/`, `.vibe/`, root configs).
+Each project under this monorepo is its own git repository with its own GitHub remote (`account-service`, `web-app`, etc.). The repo root (`agentic-meta`) is also its own git repo and holds the agentic setup (`.claude/`, `.vibe/`, root configs).
 
 This command commits per project repo that changed, **plus** one commit in the meta repo for the agentic root if it changed. Untouched repos are not touched.
 
@@ -18,11 +18,11 @@ This command commits per project repo that changed, **plus** one commit in the m
 
 ## Repository Layout
 
-- **Meta repo** (`xuno-agentic`): owns `.claude/**`, `.vibe/**`, `AGENTS.md`, `CLAUDE.md`, root configs
+- **Meta repo** (`agentic-meta`): owns `.claude/**`, `.vibe/**`, `AGENTS.md`, `CLAUDE.md`, root configs
 - **Project repos** (each a full git repo with its own `origin`):
   - Spring services: `account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, `userdata-api`
-  - TypeScript: `Xonnector`, `xuno-webapp`, `xuno-admin`
-  - Mobile: `xunoapp`
+  - TypeScript: `connector-service`, `web-app`, `admin-app`
+  - Mobile: `mobile-app`
 
 There are no submodules. Each repo's history is independent.
 
@@ -38,7 +38,7 @@ If a project repo is currently on a forbidden branch when this command needs to 
 
 The build uses the **same branch name across all touched repos** so cross-repo coordination is easy to find.
 
-- meta-repo branch was set by `/build-init` (e.g. `XUNO-123-beneficiary-detection` or `feature/beneficiary-detection`)
+- meta-repo branch was set by `/build-init` (e.g. `PROJ-123-beneficiary-detection` or `feature/beneficiary-detection`)
 - `<target-branch>` = the meta repo's current branch name
 - each project repo touched will be moved to `<target-branch>` (created if missing) before committing
 
@@ -62,20 +62,20 @@ The build uses the **same branch name across all touched repos** so cross-repo c
    - if any hit in any repo, stop and surface matches with the repo path
    - if `gitleaks` is installed, run `gitleaks protect --no-banner` in each repo
 7. **Partition the change set into commit groups**:
-   - one group per **nested repo** that has changes: scope = repo's directory name (`account-service`, `xuno-webapp`, ...)
+   - one group per **nested repo** that has changes: scope = repo's directory name (`account-service`, `web-app`, ...)
    - one group for the **meta repo** if it has changes outside any project dir (i.e. `.claude/**`, `.vibe/**`, root files): scope = `agentic`
    - if a project repo has no changes, it gets no commit
    - recommended commit order:
      1. backend services (alphabetical)
-     2. shared TypeScript (`Xonnector`)
+     2. shared TypeScript (`connector-service`)
      3. frontend apps (alphabetical)
-     4. mobile (`xunoapp`)
+     4. mobile (`mobile-app`)
      5. meta `agentic` last
 8. **Human gate before committing** — show the user the plan:
 
    > About to create N commits across N repos on branch `<target-branch>`:
    >   1. account-service: 4 files (in account-service/.git)
-   >   2. xuno-webapp: 6 files (in xuno-webapp/.git)
+   >   2. web-app: 6 files (in web-app/.git)
    >   3. agentic: 3 files (in meta repo)
    > Proceed?
 
@@ -123,8 +123,8 @@ After all commits land, stop and ask the user:
 
 > N commits landed across these repos on branch `<target-branch>`:
 >   account-service@<sha1>  <subject1>
->   xuno-webapp@<sha2>      <subject2>
->   xuno-agentic@<sha3>     <subject3>
+>   web-app@<sha2>      <subject2>
+>   agentic-meta@<sha3>     <subject3>
 > Proceed to `/build-pr`, or stop?
 
 ## Output

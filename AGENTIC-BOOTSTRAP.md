@@ -1,10 +1,10 @@
 # Agentic Framework Bootstrap
 
-**Self-contained blueprint to recreate the Xuno agentic structure in any other repo/app.**
+**Self-contained blueprint to recreate the agentic structure in any other repo/app.**
 
 Paste this whole file into a new project and tell the agent:
 
-> "Recreate every file in this bootstrap at its given path with exact content. Files in **Part 2 (Portable Framework)** are copied verbatim. Files in **Part 3 (Project-Specific Scaffolding)** are templates — keep the structure, replace the Xuno-specific names/services/commands with this project's own."
+> "Recreate every file in this bootstrap at its given path with exact content. Files in **Part 2 (Portable Framework)** are copied verbatim. Files in **Part 3 (Project-Specific Scaffolding)** are templates — keep the structure, replace the-specific names/services/commands with this project's own."
 
 ---
 
@@ -94,7 +94,7 @@ See the embedded `.claude/context/agentic-framework-flow.md` for the full mermai
 
 The following blocks are copied as-is. They are stack-agnostic and define the agentic machinery: top-level `CLAUDE.md` + `AGENTS.md`, `.claude` settings/skills/agents/standards/commands, and the `.vibe` process framework + templates.
 
-> Note on `AGENTS.md`: it is included verbatim because it encodes the operating rules, but its **service inventory and command examples are Xuno-specific** — keep the rules, swap the service list and commands for the new repo.
+> Note on `AGENTS.md`: it is included verbatim because it encodes the operating rules, but its **service inventory and command examples are the project-specific** — keep the rules, swap the service list and commands for the new repo.
 
 <<<FILE CLAUDE.md>>>
 # CLAUDE.md - repo runtime notes
@@ -124,7 +124,7 @@ For non-trivial work, use the repo-local build pipeline. Each step waits for hum
 3. `/build-execute [<slug>]` — dispatch implementers (haiku/sonnet/opus). Per-task status files, retry budget (3 attempts → tier escalation), per-task verify + reviewer + security-review for high-risk paths; pause after each wave
 4. `/build-review [<slug>]` — refresh GitNexus + cross-cutting review
 5. `/build-commit [<slug>]` — each project is its own git repo with its own GitHub remote; commits per nested repo that changed plus one in the meta repo for agentic root; lazily creates the feature branch in each touched project repo; forbidden-branch hard stop per repo; secret scan per repo; commits are subject-only — no body, no `Co-Authored-By` (or any) trailer, no AI attribution (lone exception: a required `BREAKING CHANGE:` footer)
-6. `/build-pr [<slug>] [--draft]` — opens one PR per nested **project** repo that received commits (skips untouched repos; the meta repo `xuno-agentic` is never PR'd — its agentic commits stay on the branch); uses each repo's `.github/pull_request_template.md` when present; cross-links every PR in every other PR body; auto-draft on non-blocking findings; no AI attribution in commits or PR body
+6. `/build-pr [<slug>] [--draft]` — opens one PR per nested **project** repo that received commits (skips untouched repos; the meta repo `agentic-meta` is never PR'd — its agentic commits stay on the branch); uses each repo's `.github/pull_request_template.md` when present; cross-links every PR in every other PR body; auto-draft on non-blocking findings; no AI attribution in commits or PR body
 7. `/build-recap [<slug>]` — finalize RECAP.md + update `.claude/context/builds/<slug>.md` for `v<N+1>`
 
 Utility commands (any time):
@@ -150,19 +150,19 @@ Common repo commands by project type:
   - `./gradlew build`
   - `./gradlew bootRun`
   - sometimes `./gradlew rlocal` or `./gradlew rdev`
-- `Xonnector`:
+- `connector-service`:
   - `npm run test`
   - `npm run build`
   - `npm run lint`
   - `npm run format:check`
-- `xuno-admin`:
+- `admin-app`:
   - `npm run lint`
   - `npm run type-check`
   - `npm run build`
-- `xuno-webapp`:
+- `web-app`:
   - `npm run lint`
   - `npm run build`
-- `xunoapp`:
+- `mobile-app`:
   - `flutter test`
   - `flutter analyze`
   - `dart run build_runner build --delete-conflicting-outputs` when codegen changes
@@ -292,7 +292,7 @@ Do not save credentials, customer data, or speculative notes.
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **xuno-agentic** (90 symbols, 77 relationships, 0 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **agentic-meta** (90 symbols, 77 relationships, 0 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 
@@ -315,10 +315,10 @@ This project is indexed by GitNexus as **xuno-agentic** (90 symbols, 77 relation
 
 | Resource | Use for |
 |----------|---------|
-| `gitnexus://repo/xuno-agentic/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/xuno-agentic/clusters` | All functional areas |
-| `gitnexus://repo/xuno-agentic/processes` | All execution flows |
-| `gitnexus://repo/xuno-agentic/process/{name}` | Step-by-step execution trace |
+| `gitnexus://repo/agentic-meta/context` | Codebase overview, check index freshness |
+| `gitnexus://repo/agentic-meta/clusters` | All functional areas |
+| `gitnexus://repo/agentic-meta/processes` | All execution flows |
+| `gitnexus://repo/agentic-meta/process/{name}` | Step-by-step execution trace |
 
 ## CLI
 
@@ -336,15 +336,15 @@ This project is indexed by GitNexus as **xuno-agentic** (90 symbols, 77 relation
 <<<END>>>
 
 <<<FILE AGENTS.md>>>
-# AGENTS.md - xuno backend monorepo
+# AGENTS.md - project backend monorepo
 
 ## Project Overview
 
-This repository is a multi-project monorepo for the Xuno platform. It contains several independently deployable backend services plus web and mobile clients:
+This repository is a multi-project monorepo for the the platform. It contains several independently deployable backend services plus web and mobile clients:
 
 - Spring services: `account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, `userdata-api`
-- Node/Nest service: `Xonnector`
-- Frontends: `xuno-admin`, `xuno-webapp`, `xunoapp`
+- Node/Nest service: `connector-service`
+- Frontends: `admin-app`, `web-app`, `mobile-app`
 
 This repo is organized around deployable units rather than a single runtime.
 Read the nearest project-level `AGENTS.md` after this file for service-specific architecture, commands, and guardrails.
@@ -359,49 +359,49 @@ Top-level deployable units:
 - `notification-service`
 - `transaction-service`
 - `userdata-api`
-- `Xonnector`
-- `xuno-admin`
-- `xuno-webapp`
-- `xunoapp`
+- `connector-service`
+- `admin-app`
+- `web-app`
+- `mobile-app`
 
 Shared repo support material lives under:
 
-- [`.claude/context`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context>)
-- [`.claude/standards`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/standards>)
-- [`.claude/agents`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/agents>)
+- [`.claude/context`](</C:/Users/Lenovo/Documents/workspace/.claude/context>)
+- [`.claude/standards`](</C:/Users/Lenovo/Documents/workspace/.claude/standards>)
+- [`.claude/agents`](</C:/Users/Lenovo/Documents/workspace/.claude/agents>)
 
 ## Project Or Service Index
 
 - `account-service`
   - wallet, bank account, Plaid, partner account, and account-domain behavior
-  - reference: [account-service context](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context/services/account-service.md>)
+  - reference: [account-service context](</C:/Users/Lenovo/Documents/workspace/.claude/context/services/account-service.md>)
 - `authentication-api`
   - authentication authority, token issuance, device and social auth
-  - reference: [authentication-api context](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context/services/authentication-api.md>)
+  - reference: [authentication-api context](</C:/Users/Lenovo/Documents/workspace/.claude/context/services/authentication-api.md>)
 - `couponcode-service`
   - referrals, coupons, campaigns, and promotional logic
-  - reference: [couponcode-service context](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context/services/couponcode-service.md>)
+  - reference: [couponcode-service context](</C:/Users/Lenovo/Documents/workspace/.claude/context/services/couponcode-service.md>)
 - `notification-service`
   - email, SMS, OTP, push, and notification events
-  - reference: [notification-service context](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context/services/notification-service.md>)
+  - reference: [notification-service context](</C:/Users/Lenovo/Documents/workspace/.claude/context/services/notification-service.md>)
 - `transaction-service`
   - transfers, payouts, refunds, transaction state machines, and financial side effects
-  - reference: [transaction-service context](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context/services/transaction-service.md>)
+  - reference: [transaction-service context](</C:/Users/Lenovo/Documents/workspace/.claude/context/services/transaction-service.md>)
 - `userdata-api`
   - user profile, KYC, KYB, biometrics, and user-data ownership
-  - reference: [userdata-api context](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context/services/userdata-api.md>)
-- `Xonnector`
+  - reference: [userdata-api context](</C:/Users/Lenovo/Documents/workspace/.claude/context/services/userdata-api.md>)
+- `connector-service`
   - partner integrations, OAuth flows, Kafka, Redis/BullMQ, and provider orchestration
-  - reference: [Xonnector context](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context/services/Xonnector.md>)
-- `xuno-admin`
+  - reference: [connector-service context](</C:/Users/Lenovo/Documents/workspace/.claude/context/services/connector-service.md>)
+- `admin-app`
   - internal admin and operations interface
-  - reference: [xuno-admin context](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context/services/xuno-admin.md>)
-- `xuno-webapp`
+  - reference: [admin-app context](</C:/Users/Lenovo/Documents/workspace/.claude/context/services/admin-app.md>)
+- `web-app`
   - customer-facing Next.js web app
-  - reference: [xuno-webapp context](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context/services/xuno-webapp.md>)
-- `xunoapp`
+  - reference: [web-app context](</C:/Users/Lenovo/Documents/workspace/.claude/context/services/web-app.md>)
+- `mobile-app`
   - Flutter client app and shared design-system package
-  - reference: [xunoapp context](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context/services/xunoapp.md>)
+  - reference: [mobile-app context](</C:/Users/Lenovo/Documents/workspace/.claude/context/services/mobile-app.md>)
 
 ## Shared Architecture Rules
 
@@ -455,16 +455,16 @@ If a task crosses one of those boundaries:
 
 High-value repo references:
 
-- repo context: [`.claude/context/repo-overview.md`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context/repo-overview.md>)
-- service docs: [`.claude/context/services`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context/services>)
-- API catalogs: [`.claude/context/api-catalogs`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context/api-catalogs>)
-- data models: [`.claude/context/data-models`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context/data-models>)
-- integration guides: [`.claude/context/integrations`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/context/integrations>)
-- language standards: [`.claude/standards/languages`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/standards/languages>)
-- framework standards: [`.claude/standards/frameworks`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/standards/frameworks>)
-- agent roles: [`.claude/agents/roles`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles>)
-- agent rules: [`.claude/agents/rules`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/rules>)
-- GitNexus guide: [`.claude/gitnexus.md`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/gitnexus.md>)
+- repo context: [`.claude/context/repo-overview.md`](</C:/Users/Lenovo/Documents/workspace/.claude/context/repo-overview.md>)
+- service docs: [`.claude/context/services`](</C:/Users/Lenovo/Documents/workspace/.claude/context/services>)
+- API catalogs: [`.claude/context/api-catalogs`](</C:/Users/Lenovo/Documents/workspace/.claude/context/api-catalogs>)
+- data models: [`.claude/context/data-models`](</C:/Users/Lenovo/Documents/workspace/.claude/context/data-models>)
+- integration guides: [`.claude/context/integrations`](</C:/Users/Lenovo/Documents/workspace/.claude/context/integrations>)
+- language standards: [`.claude/standards/languages`](</C:/Users/Lenovo/Documents/workspace/.claude/standards/languages>)
+- framework standards: [`.claude/standards/frameworks`](</C:/Users/Lenovo/Documents/workspace/.claude/standards/frameworks>)
+- agent roles: [`.claude/agents/roles`](</C:/Users/Lenovo/Documents/workspace/.claude/agents/roles>)
+- agent rules: [`.claude/agents/rules`](</C:/Users/Lenovo/Documents/workspace/.claude/agents/rules>)
+- GitNexus guide: [`.claude/gitnexus.md`](</C:/Users/Lenovo/Documents/workspace/.claude/gitnexus.md>)
 
 ## Agent Boundaries
 
@@ -483,8 +483,8 @@ High-value repo references:
 
 Routing and review policy:
 
-- use [routing rules](</C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/rules/routing-rules.md>) to choose `junior`, `mid`, `lead`, or `architect`
-- use [review routing rules](</C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/rules/review-routing-rules.md>) to choose the preferred review path
+- use [routing rules](</C:/Users/Lenovo/Documents/workspace/.claude/agents/rules/routing-rules.md>) to choose `junior`, `mid`, `lead`, or `architect`
+- use [review routing rules](</C:/Users/Lenovo/Documents/workspace/.claude/agents/rules/review-routing-rules.md>) to choose the preferred review path
 
 ## PM-First Start
 
@@ -500,7 +500,7 @@ Before non-trivial coding begins, the PM flow should produce:
 - recommended implementation tier
 - recommended reviewer path
 
-See [`.claude/agents/roles/project-manager.md`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/project-manager.md>).
+See [`.claude/agents/roles/project-manager.md`](</C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/project-manager.md>).
 
 Exception:
 
@@ -521,8 +521,8 @@ Interpretation rules:
 
 - `task-specific constraints` means the explicit requirements of the current user request, plus any narrow task instructions attached to the current work.
 - `local service AGENTS.md` means the nearest project or service `AGENTS.md` for the area being edited.
-- `framework standard` means the relevant file under [`.claude/standards/frameworks`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/standards/frameworks>) for the framework in use.
-- `language standard` means the relevant file under [`.claude/standards/languages`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/standards/languages>) for the language in use.
+- `framework standard` means the relevant file under [`.claude/standards/frameworks`](</C:/Users/Lenovo/Documents/workspace/.claude/standards/frameworks>) for the framework in use.
+- `language standard` means the relevant file under [`.claude/standards/languages`](</C:/Users/Lenovo/Documents/workspace/.claude/standards/languages>) for the language in use.
 - `generic external workflows` includes tools or methods such as SUPERPOWERS, caveman, repomix, or similar workflow accelerators and reference systems.
 
 Conflict-resolution rules:
@@ -573,7 +573,7 @@ Preferred operational pattern:
 3. use `impact` before changing risky shared symbols or contracts
 4. use `detect_changes` before review to understand affected processes
 
-See [`.claude/gitnexus.md`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/gitnexus.md>) for the repo-specific integration note.
+See [`.claude/gitnexus.md`](</C:/Users/Lenovo/Documents/workspace/.claude/gitnexus.md>) for the repo-specific integration note.
 
 ## SUPERPOWERS
 
@@ -678,8 +678,8 @@ Good candidates in this repo:
 - `transaction-service` FSM and payout areas
 - `userdata-api` KYC/KYB and auth-adjacent areas
 - `account-service` bank/wallet/partner-integration areas
-- `Xonnector` payment, refund, OAuth, and queue modules
-- large frontend surfaces in `xuno-webapp`, `xuno-admin`, and `xunoapp`
+- `connector-service` payment, refund, OAuth, and queue modules
+- large frontend surfaces in `web-app`, `admin-app`, and `mobile-app`
 
 ### When Not To Use Caveman
 
@@ -746,16 +746,16 @@ Remember:
 Set up `claude-mem` from the repository root so memory is shared across the whole monorepo.
 
 1. Install `claude-mem` using your normal workstation setup.
-2. Open a shell in `C:\Users\Lenovo\Documents\xuno\backend`.
+2. Open a shell in `C:\Users\Lenovo\Documents\project\backend`.
 3. Initialize or link `claude-mem` for this repository.
 4. Configure the repo root as the project boundary so memories cover all top-level services and apps.
 5. If `claude-mem` supports a project note or description, label this repo as:
-   `Xuno multi-project monorepo: fintech services, admin, web, mobile, integrations`
+   `the project multi-project monorepo: fintech services, admin, web, mobile, integrations`
 6. Keep memory storage outside committed app secrets and do not store credentials, tokens, or raw customer data in memory.
 
 Recommended scope for this repo:
 
-- Project root: `C:\Users\Lenovo\Documents\xuno\backend`
+- Project root: `C:\Users\Lenovo\Documents\project\backend`
 - Primary subprojects:
   - `account-service`
   - `authentication-api`
@@ -763,10 +763,10 @@ Recommended scope for this repo:
   - `notification-service`
   - `transaction-service`
   - `userdata-api`
-  - `Xonnector`
-  - `xuno-admin`
-  - `xuno-webapp`
-  - `xunoapp`
+  - `connector-service`
+  - `admin-app`
+  - `web-app`
+  - `mobile-app`
 
 ## What To Capture
 
@@ -841,7 +841,7 @@ If a note would be better expressed as a code comment, test, or permanent doc ch
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **xuno-agentic** (90 symbols, 77 relationships, 0 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **agentic-meta** (90 symbols, 77 relationships, 0 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 
@@ -864,10 +864,10 @@ This project is indexed by GitNexus as **xuno-agentic** (90 symbols, 77 relation
 
 | Resource | Use for |
 |----------|---------|
-| `gitnexus://repo/xuno-agentic/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/xuno-agentic/clusters` | All functional areas |
-| `gitnexus://repo/xuno-agentic/processes` | All execution flows |
-| `gitnexus://repo/xuno-agentic/process/{name}` | Step-by-step execution trace |
+| `gitnexus://repo/agentic-meta/context` | Codebase overview, check index freshness |
+| `gitnexus://repo/agentic-meta/clusters` | All functional areas |
+| `gitnexus://repo/agentic-meta/processes` | All execution flows |
+| `gitnexus://repo/agentic-meta/process/{name}` | Step-by-step execution trace |
 
 ## CLI
 
@@ -1081,8 +1081,8 @@ Add `--embeddings` to enable semantic search (slower; off by default).
 
 Project-scoped MCP configs are committed at:
 
-- [`.codex/config.toml`](</C:/Users/Lenovo/Documents/xuno/backend/.codex/config.toml>)
-- [`.mcp.json`](</C:/Users/Lenovo/Documents/xuno/backend/.mcp.json>) for Claude Code project-local MCP config on Windows
+- [`.codex/config.toml`](</C:/Users/Lenovo/Documents/workspace/.codex/config.toml>)
+- [`.mcp.json`](</C:/Users/Lenovo/Documents/workspace/.mcp.json>) for Claude Code project-local MCP config on Windows
 
 Because GitNexus is now installed locally in this repo, both configs point to the local binary:
 
@@ -1121,7 +1121,7 @@ Use GitNexus for repo understanding and risk analysis, especially in:
 - `transaction-service`
 - `userdata-api`
 - `account-service`
-- `Xonnector`
+- `connector-service`
 
 Recommended usage pattern:
 
@@ -1201,7 +1201,7 @@ Good review sequence:
 <<<FILE .claude/context/README.md>>>
 # context
 
-Root context for the Xuno monorepo.
+Root context for the this monorepo.
 
 Suggested usage:
 
@@ -1314,7 +1314,7 @@ Run in order. Each step waits for explicit user approval before the next.
 2. `/build-plan [<feature-slug>]` — dispatch `architect` (opus). Writes `PLAN.md` + `TASKS.md` with difficulty, role, model, parallel groups with disjoint files, verify commands per stack, branching strategy. Asks user for parallel cap if proposed groups exceed default `4`.
 3. `/build-execute [<feature-slug>]` — dispatch implementer sub-agents per task (haiku/sonnet/opus). Each sub-agent updates `TASKS.md` status before and after. After each task: run stack build+test, then dispatch reviewer per `.claude/agents/rules/review-routing-rules.md`. Pause after each wave.
 4. `/build-review [<feature-slug>]` — refresh GitNexus, then run a final cross-cutting review per `.claude/agents/rules/review-routing-rules.md`. Gates commit.
-5. `/build-commit [<feature-slug>]` — each project (`account-service`, `xuno-webapp`, ...) is its own git repo with its own GitHub remote. Commits per nested repo that changed, plus one in the meta repo for the agentic root. Untouched repos get no commit. Lazily creates the feature branch in each project repo. Forbidden-branch hard stop per repo. Secret scan per repo. Commits are subject-only — no body, no `Co-Authored-By` (or any) trailer, no AI attribution (lone exception: a required `BREAKING CHANGE:` footer).
+5. `/build-commit [<feature-slug>]` — each project (`account-service`, `web-app`, ...) is its own git repo with its own GitHub remote. Commits per nested repo that changed, plus one in the meta repo for the agentic root. Untouched repos get no commit. Lazily creates the feature branch in each project repo. Forbidden-branch hard stop per repo. Secret scan per repo. Commits are subject-only — no body, no `Co-Authored-By` (or any) trailer, no AI attribution (lone exception: a required `BREAKING CHANGE:` footer).
 6. `/build-pr [<feature-slug>] [--draft]` — opens one PR per nested repo that received commits. Untouched repos get no PR. Uses each repo's `.github/pull_request_template.md` when present, fallback otherwise. Cross-links every PR in every other PR body. Auto-draft when reviewer flagged any non-blocking findings. No AI attribution in commits or PR body.
 7. `/build-recap [<feature-slug>]` — refresh GitNexus, finalize `RECAP.md`, and update `.claude/context/builds/<slug>.md` so `v<N+1>` and other future builds can reference this work.
 
@@ -1393,7 +1393,7 @@ Create a versioned build folder at `.vibe/builds/<feature-slug>/v<N>/`, create t
 `$ARGUMENTS` format: `<feature-slug> [<TICKET>] <requirement-text>`
 
 - `<feature-slug>` is short kebab-case (e.g. `beneficiary-detection`, `sncl-expiry`). **First token.**
-- `<TICKET>` is optional. If the second token matches `^[A-Z][A-Z0-9]+-\d+` (e.g. `XUNO-123`), treat it as the ticket. Otherwise it's part of the requirement.
+- `<TICKET>` is optional. If the second token matches `^[A-Z][A-Z0-9]+-\d+` (e.g. `PROJ-123`), treat it as the ticket. Otherwise it's part of the requirement.
 - `<requirement-text>` is the rest of `$ARGUMENTS`.
 
 If `<feature-slug>` is missing, stop and ask the user.
@@ -1417,7 +1417,7 @@ If `<feature-slug>` is missing, stop and ask the user.
      - else → `feature/<feature-slug>`
    - forbidden source branches to commit on (applies to every repo, enforced again at commit time): `main`, `master`, `dev`, `develop`, `qa`, `staging`, `stage`, `prod`, `production`, `uat`, `release`, `release/*`, `hotfix/*`. The target branch must not resolve to a forbidden name — stop if it does.
 
-   - **Per project repo** (`account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, `userdata-api`, `Xonnector`, `xuno-webapp`, `xuno-admin`, `xunoapp`) — each is an independent git repo with its own `origin`. For each in turn:
+   - **Per project repo** (`account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, `userdata-api`, `connector-service`, `web-app`, `admin-app`, `mobile-app`) — each is an independent git repo with its own `origin`. For each in turn:
      1. **Dirty-tree guard (hard skip):** run `git -C <project> status --porcelain`. If non-empty, **do not touch this repo** — warn the user (`<project>: uncommitted changes, skipping staging reset; resolve manually`) and move on. Never clobber working changes.
      2. `git -C <project> fetch origin staging`
      3. If the repo has no `staging` branch (local or `origin/staging`), warn (`<project>: no staging branch, skipped`) and move on — do not invent one.
@@ -1428,7 +1428,7 @@ If `<feature-slug>` is missing, stop and ask the user.
         - else → `git -C <project> checkout -b <target-branch>` (branches off the just-pulled `staging`)
      7. Report the resulting branch per repo.
 
-   - **Meta repo (`xuno-agentic`):** its base is its own default branch (`main`), not `staging`. If the current branch is forbidden, `git checkout -b <target-branch>`; if `<target-branch>` already exists, check it out instead. (Do not run the staging flow against the meta repo.)
+   - **Meta repo (`agentic-meta`):** its base is its own default branch (`main`), not `staging`. If the current branch is forbidden, `git checkout -b <target-branch>`; if `<target-branch>` already exists, check it out instead. (Do not run the staging flow against the meta repo.)
 
    - Summarize at the end: which repos were moved to `<target-branch>`, which were skipped (dirty or no-staging), and the meta-repo branch.
 5. **Refresh code intelligence**:
@@ -1536,13 +1536,13 @@ Dispatch the `architect` role as an Opus sub-agent. Architect reads the requirem
 
 ## Cross-Project Blast Radius (Multi-Repo Impact)
 
-Before finalizing tasks, the architect MUST assess blast radius across **every repo the change touches**, not only the primary service. The xuno services are separate repos that talk via REST + Kafka, so a single change frequently ripples across projects.
+Before finalizing tasks, the architect MUST assess blast radius across **every repo the change touches**, not only the primary service. The project services are separate repos that talk via REST + Kafka, so a single change frequently ripples across projects.
 
 Procedure (do all four):
 
-1. **Discover which repos are in play.** Cross-repo search via the GitNexus `xuno` group:
-   - MCP: `query({repo: "@xuno", query: "<concept>"})` (group mode — results merged across all 9 member repos)
-   - CLI: `node .gitnexus/run.cjs group query xuno "<concept>"`
+1. **Discover which repos are in play.** Cross-repo search via the GitNexus `project` group:
+   - MCP: `query({repo: "@workspace", query: "<concept>"})` (group mode — results merged across all 9 member repos)
+   - CLI: `node .gitnexus/run.cjs group query project "<concept>"`
    - This is **ranked retrieval (discovery), not exhaustive** — use it to identify candidate repos, then drill in. It will not hand you the whole multi-repo truth in one call.
 2. **Per-repo `impact` on each shared/changed symbol — IN THAT SYMBOL'S OWN REPO.** For every symbol you plan to modify: `impact({repo: "<repo>", target: "<symbol>", direction: "upstream"})`. Single-repo `impact` is the **reliable** blast-radius tool. Report direct callers, affected processes, and risk per repo.
 3. **Trace cross-service seams by reading code.** For each REST hop (client ↔ controller) and Kafka event (producer ↔ consumer) that crosses a repo boundary: confirm the downstream consumer from code, then run per-repo `impact` on the consumer-side handler **in its own repo**. Do NOT rely on the group's cross-repo `impact` / contract bridge — it does not reliably surface cross-repo links in this GitNexus build (most contracts resolve to synthetic uids; the bridge reader is defective). Treat any group cross-repo impact result as a hint only, never as an authoritative blast-radius claim.
@@ -1595,21 +1595,21 @@ By stack:
   ```
   { cwd: <service-dir>, cmd: ./gradlew clean test build }
   ```
-- `typescript-nestjs` (`Xonnector`):
+- `typescript-nestjs` (`connector-service`):
   ```
-  { cwd: Xonnector, cmd: npm run lint && npm run build && npm run test }
+  { cwd: connector-service, cmd: npm run lint && npm run build && npm run test }
   ```
-- `typescript-next` (`xuno-webapp`):
+- `typescript-next` (`web-app`):
   ```
-  { cwd: xuno-webapp, cmd: npm run lint && npm run build }
+  { cwd: web-app, cmd: npm run lint && npm run build }
   ```
-- `typescript-vite` (`xuno-admin`):
+- `typescript-vite` (`admin-app`):
   ```
-  { cwd: xuno-admin, cmd: npm run lint && npm run type-check && npm run build }
+  { cwd: admin-app, cmd: npm run lint && npm run type-check && npm run build }
   ```
-- `dart-flutter` (`xunoapp`):
+- `dart-flutter` (`mobile-app`):
   ```
-  { cwd: xunoapp, cmd: flutter analyze && flutter test }
+  { cwd: mobile-app, cmd: flutter analyze && flutter test }
   ```
 
 If a task spans multiple stacks, list one `{cwd, cmd}` pair per stack. Architect must check each project's nearest `AGENTS.md` for stricter local commands and use those when they exist.
@@ -1856,7 +1856,7 @@ Return:
 
 ## Action
 
-Each project under this monorepo is its own git repository with its own GitHub remote (`account-service`, `xuno-webapp`, etc.). The repo root (`xuno-agentic`) is also its own git repo and holds the agentic setup (`.claude/`, `.vibe/`, root configs).
+Each project under this monorepo is its own git repository with its own GitHub remote (`account-service`, `web-app`, etc.). The repo root (`agentic-meta`) is also its own git repo and holds the agentic setup (`.claude/`, `.vibe/`, root configs).
 
 This command commits per project repo that changed, **plus** one commit in the meta repo for the agentic root if it changed. Untouched repos are not touched.
 
@@ -1872,11 +1872,11 @@ This command commits per project repo that changed, **plus** one commit in the m
 
 ## Repository Layout
 
-- **Meta repo** (`xuno-agentic`): owns `.claude/**`, `.vibe/**`, `AGENTS.md`, `CLAUDE.md`, root configs
+- **Meta repo** (`agentic-meta`): owns `.claude/**`, `.vibe/**`, `AGENTS.md`, `CLAUDE.md`, root configs
 - **Project repos** (each a full git repo with its own `origin`):
   - Spring services: `account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, `userdata-api`
-  - TypeScript: `Xonnector`, `xuno-webapp`, `xuno-admin`
-  - Mobile: `xunoapp`
+  - TypeScript: `connector-service`, `web-app`, `admin-app`
+  - Mobile: `mobile-app`
 
 There are no submodules. Each repo's history is independent.
 
@@ -1892,7 +1892,7 @@ If a project repo is currently on a forbidden branch when this command needs to 
 
 The build uses the **same branch name across all touched repos** so cross-repo coordination is easy to find.
 
-- meta-repo branch was set by `/build-init` (e.g. `XUNO-123-beneficiary-detection` or `feature/beneficiary-detection`)
+- meta-repo branch was set by `/build-init` (e.g. `PROJ-123-beneficiary-detection` or `feature/beneficiary-detection`)
 - `<target-branch>` = the meta repo's current branch name
 - each project repo touched will be moved to `<target-branch>` (created if missing) before committing
 
@@ -1916,20 +1916,20 @@ The build uses the **same branch name across all touched repos** so cross-repo c
    - if any hit in any repo, stop and surface matches with the repo path
    - if `gitleaks` is installed, run `gitleaks protect --no-banner` in each repo
 7. **Partition the change set into commit groups**:
-   - one group per **nested repo** that has changes: scope = repo's directory name (`account-service`, `xuno-webapp`, ...)
+   - one group per **nested repo** that has changes: scope = repo's directory name (`account-service`, `web-app`, ...)
    - one group for the **meta repo** if it has changes outside any project dir (i.e. `.claude/**`, `.vibe/**`, root files): scope = `agentic`
    - if a project repo has no changes, it gets no commit
    - recommended commit order:
      1. backend services (alphabetical)
-     2. shared TypeScript (`Xonnector`)
+     2. shared TypeScript (`connector-service`)
      3. frontend apps (alphabetical)
-     4. mobile (`xunoapp`)
+     4. mobile (`mobile-app`)
      5. meta `agentic` last
 8. **Human gate before committing** — show the user the plan:
 
    > About to create N commits across N repos on branch `<target-branch>`:
    >   1. account-service: 4 files (in account-service/.git)
-   >   2. xuno-webapp: 6 files (in xuno-webapp/.git)
+   >   2. web-app: 6 files (in web-app/.git)
    >   3. agentic: 3 files (in meta repo)
    > Proceed?
 
@@ -1977,8 +1977,8 @@ After all commits land, stop and ask the user:
 
 > N commits landed across these repos on branch `<target-branch>`:
 >   account-service@<sha1>  <subject1>
->   xuno-webapp@<sha2>      <subject2>
->   xuno-agentic@<sha3>     <subject3>
+>   web-app@<sha2>      <subject2>
+>   agentic-meta@<sha3>     <subject3>
 > Proceed to `/build-pr`, or stop?
 
 ## Output
@@ -1997,7 +1997,7 @@ Return:
 
 ## Action
 
-This monorepo is a workspace of independent git repos (each project + the meta repo). This command opens **one PR per nested *project* repo that received commits** in `/build-commit`. Untouched repos get no PR. The meta repo (`xuno-agentic`) is **never** PR'd — its agentic-setup commits land directly on the target branch without a pull request. Cross-links every PR in every other PR body so reviewers can navigate the set.
+This monorepo is a workspace of independent git repos (each project + the meta repo). This command opens **one PR per nested *project* repo that received commits** in `/build-commit`. Untouched repos get no PR. The meta repo (`agentic-meta`) is **never** PR'd — its agentic-setup commits land directly on the target branch without a pull request. Cross-links every PR in every other PR body so reviewers can navigate the set.
 
 ## Required Input
 
@@ -2010,7 +2010,7 @@ This monorepo is a workspace of independent git repos (each project + the meta r
 
 - `/build-commit` landed at least one commit in at least one repo on the target branch
 - the target branch in each touched repo is not in the forbidden list
-- `gh` CLI is available and authenticated for `github.com/xuno-inc`
+- `gh` CLI is available and authenticated for `github.com/your-org`
 
 ## Forbidden Source Branches — Hard Stop (Per Repo)
 
@@ -2022,13 +2022,13 @@ Stop if any touched repo violates this.
 
 ## Repository Layout
 
-- Meta repo (`xuno-agentic`): GitHub repo `xuno-inc/xuno-agentic` — owns the agentic setup. **Excluded from PR creation** (committed-only, never PR'd).
-- Project repos: each is `xuno-inc/<project-name>` with `<project>/.git` and `<project>/origin`
-- Per-project PR templates exist for `xuno-webapp`, `xuno-admin`, `xunoapp`. Backend services use the fallback below.
+- Meta repo (`agentic-meta`): GitHub repo `your-org/agentic-meta` — owns the agentic setup. **Excluded from PR creation** (committed-only, never PR'd).
+- Project repos: each is `your-org/<project-name>` with `<project>/.git` and `<project>/origin`
+- Per-project PR templates exist for `web-app`, `admin-app`, `mobile-app`. Backend services use the fallback below.
 
 ## Meta Repo Exclusion — Hard Rule
 
-The meta repo `xuno-agentic` is **never** opened as a PR by this command, even when it has new commits on the target branch. Its agentic-setup changes (`.claude/**`, `.vibe/**`, root configs) stay on the branch as direct commits. Every step below that enumerates "touched repos" means **project repos only** — skip `xuno-agentic` in detection, the human gate, PR creation, and cross-linking.
+The meta repo `agentic-meta` is **never** opened as a PR by this command, even when it has new commits on the target branch. Its agentic-setup changes (`.claude/**`, `.vibe/**`, root configs) stay on the branch as direct commits. Every step below that enumerates "touched repos" means **project repos only** — skip `agentic-meta` in detection, the human gate, PR creation, and cross-linking.
 
 ## Steps
 
@@ -2036,7 +2036,7 @@ The meta repo `xuno-agentic` is **never** opened as a PR by this command, even w
 2. Parse `--draft` from `$ARGUMENTS`.
 3. Capture `<target-branch>` = meta-repo current branch.
 4. **Detect which repos have new commits on `<target-branch>`** (versus their default base):
-   - for each **project repo** (NOT the meta repo `xuno-agentic` — it is excluded from PRs): `git -C <repo> log <base>..HEAD --oneline` where `<base>` is the repo's default branch (typically `main`; from `PLAN.md` if architect declared a non-default base for a repo)
+   - for each **project repo** (NOT the meta repo `agentic-meta` — it is excluded from PRs): `git -C <repo> log <base>..HEAD --oneline` where `<base>` is the repo's default branch (typically `main`; from `PLAN.md` if architect declared a non-default base for a repo)
    - keep only repos with at least one commit
    - if no project repo has new commits → stop with "nothing to PR"
 5. **Forbidden-branch check** on each touched repo. Stop on any hit.
@@ -2057,9 +2057,9 @@ The meta repo `xuno-agentic` is **never** opened as a PR by this command, even w
 9. **Human gate before opening any PR**:
 
    > About to open PRs in these repos on branch `<target-branch>`:
-   >   1. xuno-inc/account-service (3 commits)        template: fallback
-   >   2. xuno-inc/xuno-webapp (1 commit)             template: xuno-webapp/.github/pull_request_template.md
-   > (meta repo xuno-agentic committed on branch, NOT PR'd)
+   >   1. your-org/account-service (3 commits)        template: fallback
+   >   2. your-org/web-app (1 commit)             template: web-app/.github/pull_request_template.md
+   > (meta repo agentic-meta committed on branch, NOT PR'd)
    > Draft mode: <yes/no>. Proceed?
 
    Wait for approval.
@@ -2086,7 +2086,7 @@ The meta repo `xuno-agentic` is **never** opened as a PR by this command, even w
       ## Related PRs
       <placeholder — filled in after all PRs are opened>
       ```
-    - fill template fields from the build artifacts, **scoped to this repo only** (e.g. don't list `xuno-webapp` test changes in the `account-service` PR)
+    - fill template fields from the build artifacts, **scoped to this repo only** (e.g. don't list `web-app` test changes in the `account-service` PR)
     - draft the PR title per `.claude/standards/languages/git.md`:
       - ticketed branch → `<TICKET> (<type>)(<scope>): <short summary>` where scope = repo dir name
       - non-ticket → `<type>(<scope>): <short summary>`
@@ -2117,9 +2117,9 @@ The meta repo `xuno-agentic` is **never** opened as a PR by this command, even w
 After all PRs open, stop and ask the user:
 
 > N PRs opened on branch `<target-branch>`:
->   <url1>  xuno-inc/account-service  (draft: yes/no)
->   <url2>  xuno-inc/xuno-webapp      (draft: yes/no)
-> (meta repo xuno-agentic committed on branch, not PR'd)
+>   <url1>  your-org/account-service  (draft: yes/no)
+>   <url2>  your-org/web-app      (draft: yes/no)
+> (meta repo agentic-meta committed on branch, not PR'd)
 > Cross-links populated. Proceed to `/build-recap`, or stop?
 
 ## Output
@@ -2390,7 +2390,7 @@ Don't use for cosmetic plan tweaks — edit `PLAN.md` directly. Use this when th
 5. Dispatch a sub-agent with `model=opus` acting as `architect`:
    - role file: `.claude/agents/roles/architect.md`
    - read: original `PLAN.md`, `TASKS.md`, all status files, the new `reason`, `.vibe/GUARDS.md`, root + local `AGENTS.md`, `.claude/agents/rules/routing-rules.md`
-   - **reassess cross-project blast radius** for the revised/new scope using the Cross-Project Blast Radius procedure in `/build-plan` (`.claude/commands/build-plan.md`): group `query` (`@xuno`) to discover which repos the change now reaches, per-repo `impact` on each changed/shared symbol **in its own repo**, and read-code confirmation of every REST/Kafka cross-service seam (the group cross-repo `impact` bridge is unreliable in this build — hint only, never authoritative). When the replan pulls in a new repo/service (as a frontend or downstream consumer), GitNexus-ground its file paths and blast radius the same way before writing its tasks. Refresh the per-repo Risk / Impact table in `PLAN.md`, flag new HIGH/CRITICAL rows.
+   - **reassess cross-project blast radius** for the revised/new scope using the Cross-Project Blast Radius procedure in `/build-plan` (`.claude/commands/build-plan.md`): group `query` (`@workspace`) to discover which repos the change now reaches, per-repo `impact` on each changed/shared symbol **in its own repo**, and read-code confirmation of every REST/Kafka cross-service seam (the group cross-repo `impact` bridge is unreliable in this build — hint only, never authoritative). When the replan pulls in a new repo/service (as a frontend or downstream consumer), GitNexus-ground its file paths and blast radius the same way before writing its tasks. Refresh the per-repo Risk / Impact table in `PLAN.md`, flag new HIGH/CRITICAL rows.
    - rule: **`done` tasks stay frozen** — never rewrite a shipped task. Revise only `pending`, `in_progress`, `blocked`, `escalated`.
    - re-emit `PLAN.md` and `TASKS.md` with:
      - revised tasks (status reset to `pending` where needed)
@@ -2657,7 +2657,7 @@ Build Pipeline — run in order, each step waits for human approval
        → next: /build-commit
 
   5. /build-commit [<feature-slug>]
-       Each project (account-service, xuno-webapp, ...) is its own
+       Each project (account-service, web-app, ...) is its own
        git repo with its own GitHub remote. Commits per nested repo
        that changed, plus one in the meta repo for agentic root
        (.claude/**, .vibe/**, root configs). Untouched repos get no
@@ -2957,15 +2957,15 @@ Suggested model tier:
 
 This is a routing role.
 
-When work switches into a specific code area, use the matching stack-role file under [`.claude/agents/roles/combinations`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations>) and treat that file as the operating profile for scope, review, and escalation.
+When work switches into a specific code area, use the matching stack-role file under [`.claude/agents/roles/combinations`](</C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations>) and treat that file as the operating profile for scope, review, and escalation.
 
 Use:
 
-- [java-springboot-junior.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/java-springboot-junior.md) for Spring services in `account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, and `userdata-api`
-- [typescript-nestjs-junior.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/typescript-nestjs-junior.md) for `Xonnector`
-- [typescript-react-nextjs-junior.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/typescript-react-nextjs-junior.md) for `xuno-webapp`
-- [typescript-react-vite-junior.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/typescript-react-vite-junior.md) for `xuno-admin`
-- [dart-flutter-junior.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/dart-flutter-junior.md) for `xunoapp`
+- [java-springboot-junior.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/java-springboot-junior.md) for Spring services in `account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, and `userdata-api`
+- [typescript-nestjs-junior.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/typescript-nestjs-junior.md) for `connector-service`
+- [typescript-react-nextjs-junior.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/typescript-react-nextjs-junior.md) for `web-app`
+- [typescript-react-vite-junior.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/typescript-react-vite-junior.md) for `admin-app`
+- [dart-flutter-junior.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/dart-flutter-junior.md) for `mobile-app`
 
 If a task spans multiple stacks, junior implementer should stay inside one assigned stack slice and escalate coordination upward.
 
@@ -3017,15 +3017,15 @@ Suggested model tier:
 
 This is a routing role.
 
-When work switches into a specific code area, use the matching stack-role file under [`.claude/agents/roles/combinations`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations>) and treat that file as the active operating profile for task fit, file scope, review depth, and escalation.
+When work switches into a specific code area, use the matching stack-role file under [`.claude/agents/roles/combinations`](</C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations>) and treat that file as the active operating profile for task fit, file scope, review depth, and escalation.
 
 Use:
 
-- [java-springboot-mid.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/java-springboot-mid.md) for Spring services in `account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, and `userdata-api`
-- [typescript-nestjs-mid.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/typescript-nestjs-mid.md) for `Xonnector`
-- [typescript-react-nextjs-mid.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/typescript-react-nextjs-mid.md) for `xuno-webapp`
-- [typescript-react-vite-mid.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/typescript-react-vite-mid.md) for `xuno-admin`
-- [dart-flutter-mid.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/dart-flutter-mid.md) for `xunoapp`
+- [java-springboot-mid.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/java-springboot-mid.md) for Spring services in `account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, and `userdata-api`
+- [typescript-nestjs-mid.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/typescript-nestjs-mid.md) for `connector-service`
+- [typescript-react-nextjs-mid.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/typescript-react-nextjs-mid.md) for `web-app`
+- [typescript-react-vite-mid.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/typescript-react-vite-mid.md) for `admin-app`
+- [dart-flutter-mid.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/dart-flutter-mid.md) for `mobile-app`
 
 If a task spans multiple stacks, mid implementer may own one cohesive stack slice, but cross-stack coordination should be escalated to lead engineer or project manager.
 
@@ -3077,15 +3077,15 @@ Suggested model tier:
 
 This is a routing role.
 
-When work switches into a specific code area, use the matching stack-role file under [`.claude/agents/roles/combinations`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations>) and treat that file as the primary implementation profile for that stack.
+When work switches into a specific code area, use the matching stack-role file under [`.claude/agents/roles/combinations`](</C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations>) and treat that file as the primary implementation profile for that stack.
 
 Use:
 
-- [java-springboot-lead.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/java-springboot-lead.md) for Spring services in `account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, and `userdata-api`
-- [typescript-nestjs-lead.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/typescript-nestjs-lead.md) for `Xonnector`
-- [typescript-react-nextjs-lead.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/typescript-react-nextjs-lead.md) for `xuno-webapp`
-- [typescript-react-vite-lead.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/typescript-react-vite-lead.md) for `xuno-admin`
-- [dart-flutter-lead.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/agents/roles/combinations/dart-flutter-lead.md) for `xunoapp`
+- [java-springboot-lead.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/java-springboot-lead.md) for Spring services in `account-service`, `authentication-api`, `couponcode-service`, `notification-service`, `transaction-service`, and `userdata-api`
+- [typescript-nestjs-lead.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/typescript-nestjs-lead.md) for `connector-service`
+- [typescript-react-nextjs-lead.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/typescript-react-nextjs-lead.md) for `web-app`
+- [typescript-react-vite-lead.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/typescript-react-vite-lead.md) for `admin-app`
+- [dart-flutter-lead.md](/C:/Users/Lenovo/Documents/workspace/.claude/agents/roles/combinations/dart-flutter-lead.md) for `mobile-app`
 
 Lead engineer may coordinate across multiple stack-role files when a task spans services or apps, but should preserve clear ownership per stack slice.
 
@@ -3636,7 +3636,7 @@ Suggested model tier:
 
 ## When To Escalate
 
-- ownership between Xonnector and a Spring service is unclear
+- ownership between connector-service and a Spring service is unclear
 - provider behavior requires new architecture or shared standards
 - change modifies system-level retry or queue policy
 - security, financial, and operational concerns overlap in one flow
@@ -4259,11 +4259,11 @@ Used in:
 - `transaction-service`
 - `userdata-api`
 
-This standard is for the Spring Boot services in this repo. It is intentionally opinionated toward the existing Xuno service layout and should be adapted as team conventions evolve.
+This standard is for the Spring Boot services in this repo. It is intentionally opinionated toward the existing the project service layout and should be adapted as team conventions evolve.
 
 ## Naming Conventions
 
-- Package names should stay under the service root package already in use, typically `co.xuno.api.*`.
+- Package names should stay under the service root package already in use, typically `com.example.api.*`.
 - Class names should reflect role and domain together, for example `PlaidController`, `RefreshTokenServiceImpl`, `TransactionEventListener`.
 - Use suffixes consistently for framework-facing types:
   - `Controller`
@@ -4435,7 +4435,7 @@ Wrong — wildcard, missing blank line, out of order:
 ```java
 import java.util.*;
 import java.time.Instant;
-import co.xuno.order.OrderRepository;
+import com.example.order.OrderRepository;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.when;
 ```
@@ -4447,7 +4447,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
-import co.xuno.order.OrderRepository;
+import com.example.order.OrderRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -4510,7 +4510,7 @@ Wrong:
 ```java
 if (count == 0) { ... }
 if (status == OrderStatus.PENDING) { ... }
-if (email.equals("admin@xuno.com")) { ... }   // NPE if email is null
+if (email.equals("admin@workspace.com")) { ... }   // NPE if email is null
 if (user != null && user.getRole().equals("ADMIN")) { ... }
 ```
 
@@ -4519,7 +4519,7 @@ Right:
 ```java
 if (0 == count) { ... }
 if (OrderStatus.PENDING == status) { ... }
-if ("admin@xuno.com".equals(email)) { ... }
+if ("admin@workspace.com".equals(email)) { ... }
 if (null != user && "ADMIN".equals(user.getRole())) { ... }
 ```
 
@@ -4773,7 +4773,7 @@ import org.hamcrest.MatcherAssert;   // keep qualified
 @Test
 void demo() {
     assertThat(user.getName()).isEqualTo("alice");                 // AssertJ (preferred, static-imported)
-    MatcherAssert.assertThat(user.getEmail(), endsWith("@xuno"));  // Hamcrest (qualified — no collision)
+    MatcherAssert.assertThat(user.getEmail(), endsWith("@workspace"));  // Hamcrest (qualified — no collision)
 }
 ```
 
@@ -4798,7 +4798,7 @@ Exception — class prefix carries meaning, keep it:
 
 ```java
 // Wrong — bare PENDING loses the enum type and reads as a free-floating constant.
-import static co.xuno.order.OrderStatus.PENDING;
+import static com.example.order.OrderStatus.PENDING;
 if (PENDING == status) { ... }
 
 // Right — the enum prefix is documentation.
@@ -4982,11 +4982,11 @@ Authority: standard-tier. Enforced at code review (Check 3 "Language standards")
 
 ### 14. Custom exceptions extend the project base exception, not raw `RuntimeException`
 
-A domain/utility exception must extend the shared base `co.xuno.api.common.exceptions.XunoException` (not bare `RuntimeException`/`IllegalStateException`), so it carries the uniform `HttpStatus` + error-enum/`DataError` payload the global handler maps to a `ResultBuilder` response — one consistent error contract across the service. Extending raw `RuntimeException` bypasses that mapping and yields an opaque 500 with no structured body.
+A domain/utility exception must extend the shared base `com.example.api.common.exceptions.AppException` (not bare `RuntimeException`/`IllegalStateException`), so it carries the uniform `HttpStatus` + error-enum/`DataError` payload the global handler maps to a `ResultBuilder` response — one consistent error contract across the service. Extending raw `RuntimeException` bypasses that mapping and yields an opaque 500 with no structured body.
 
-- New exceptions `extends XunoException`; call `super(<HttpStatus>, <ErrorEnum>, params…)` per the base constructor (follow an existing one such as `TransactionAbortException` as the reference shape).
-- Composes with §10: validate caller inputs by throwing an explicit, *handleable* exception — and that exception should be a `XunoException` subtype.
-- A genuinely internal/unrecoverable invariant may still use `IllegalStateException`, but anything a caller or the HTTP layer can surface goes through `XunoException`.
+- New exceptions `extends AppException`; call `super(<HttpStatus>, <ErrorEnum>, params…)` per the base constructor (follow an existing one such as `TransactionAbortException` as the reference shape).
+- Composes with §10: validate caller inputs by throwing an explicit, *handleable* exception — and that exception should be a `AppException` subtype.
+- A genuinely internal/unrecoverable invariant may still use `IllegalStateException`, but anything a caller or the HTTP layer can surface goes through `AppException`.
 
 Authority: standard-tier. Enforced at code review (Check 3 "Language standards").
 
@@ -4999,9 +4999,9 @@ Status: company-customizable standard
 
 Used in:
 
-- `Xonnector`
-- `xuno-admin`
-- `xuno-webapp`
+- `connector-service`
+- `admin-app`
+- `web-app`
 
 This standard covers both NestJS backend code and React-based frontend code in this repo. Teams should refine it to fit shared expectations without erasing the different needs of service and app code.
 
@@ -5079,7 +5079,7 @@ This standard covers both NestJS backend code and React-based frontend code in t
 ## Dependency Rules
 
 - Prefer the frameworks and libraries already standard in each project:
-  - NestJS patterns in `Xonnector`
+  - NestJS patterns in `connector-service`
   - React plus existing state and validation choices in the frontend apps
 - New dependencies need a clear reason that the current stack cannot satisfy cleanly.
 - Avoid adding overlapping libraries for:
@@ -5212,8 +5212,8 @@ Status: company-customizable standard
 
 Used in:
 
-- `xunoapp`
-- `xunoapp/packages/design_system`
+- `mobile-app`
+- `mobile-app/packages/design_system`
 
 This standard is for the Flutter mobile and web app code in this repo. It follows the current structure of entrypoint flavors, DI via `get_it`, generated models, shared design-system code, and bloc or cubit driven state.
 
@@ -5310,20 +5310,20 @@ Base format is [Conventional Commits](https://www.conventionalcommits.org/).
 
 ### Rule
 
-- If the current branch name starts with a ticket identifier (e.g. `XUNO-123`, `XUNO-123-add-beneficiary`), use:
+- If the current branch name starts with a ticket identifier (e.g. `PROJ-123`, `PROJ-123-add-beneficiary`), use:
 
   ```
   <TICKET> (<type>)(<scope>): <short description>
   ```
 
-  - `<scope>` is **required** when the commit is bounded to one project (service or app) — use the project directory name (e.g. `account-service`, `xuno-webapp`, `Xonnector`)
+  - `<scope>` is **required** when the commit is bounded to one project (service or app) — use the project directory name (e.g. `account-service`, `web-app`, `connector-service`)
   - `<scope>` is `agentic` for repo-wide agentic setup commits (`.claude/`, `.vibe/`, root `AGENTS.md`, `CLAUDE.md`, root config)
   - `<scope>` may be omitted only when the change is genuinely cross-cutting and small (rare)
 
   Examples:
 
-  - `XUNO-123 (feat)(account-service): add beneficiary detection by country`
-  - `XUNO-123 (chore)(agentic): tighten build-commit secret scan`
+  - `PROJ-123 (feat)(account-service): add beneficiary detection by country`
+  - `PROJ-123 (chore)(agentic): tighten build-commit secret scan`
 
 - Otherwise, use plain Conventional Commits:
 
@@ -5337,9 +5337,9 @@ Base format is [Conventional Commits](https://www.conventionalcommits.org/).
 
 A branch is treated as ticketed when its name matches `^[A-Z][A-Z0-9]+-\d+`. Examples:
 
-- `XUNO-123` → ticket is `XUNO-123`
-- `XUNO-123-add-beneficiary` → ticket is `XUNO-123`
-- `feat/XUNO-123-add-beneficiary` → ticket is `XUNO-123`
+- `PROJ-123` → ticket is `PROJ-123`
+- `PROJ-123-add-beneficiary` → ticket is `PROJ-123`
+- `feat/PROJ-123-add-beneficiary` → ticket is `PROJ-123`
 - `main`, `feature/cleanup`, `fix-typo` → no ticket; use plain Conventional Commits
 
 When the branch matches the ticket pattern anywhere, extract the first match as the ticket.
@@ -5364,7 +5364,7 @@ When the branch matches the ticket pattern anywhere, extract the first match as 
 - imperative mood (`add`, `fix`, `remove`, not `added`, `fixes`, `removed`)
 - no trailing period
 - lowercase after the colon unless the first word is a proper noun
-- scope is the affected service or app when relevant: `account-service`, `userdata-api`, `transaction-service`, `notification-service`, `authentication-api`, `couponcode-service`, `Xonnector`, `xuno-webapp`, `xuno-admin`, `xunoapp`
+- scope is the affected service or app when relevant: `account-service`, `userdata-api`, `transaction-service`, `notification-service`, `authentication-api`, `couponcode-service`, `connector-service`, `web-app`, `admin-app`, `mobile-app`
 
 ## Body — Not Used
 
@@ -5396,10 +5396,10 @@ No `Refs:`, no `Reverts:`, no `Co-Authored-By` (human or AI), no other trailers.
 
 All commits are a single subject line (no body, no trailer).
 
-Ticketed branch `XUNO-456-fix-beneficiary-page-index`:
+Ticketed branch `PROJ-456-fix-beneficiary-page-index`:
 
 ```
-XUNO-456 (fix)(transaction-service): clamp page index in /transaction/beneficiary
+PROJ-456 (fix)(transaction-service): clamp page index in /transaction/beneficiary
 ```
 
 Non-ticket branch `feature/sncl-card-received-fix`:
@@ -5562,7 +5562,7 @@ Every service is split into a public interface and a package-private implementat
 `OrderService.java` — interface (Javadoc here):
 
 ```java
-package co.xuno.order;
+package com.example.order;
 
 public interface OrderService {
 
@@ -5580,7 +5580,7 @@ public interface OrderService {
 `OrderServiceImpl.java` — impl (no Javadoc on the public method; private helpers get Javadoc):
 
 ```java
-package co.xuno.order;
+package com.example.order;
 
 @Service
 @RequiredArgsConstructor
@@ -5976,13 +5976,13 @@ Why: error text is not part of the service contract. It is locale-, brand-, and 
 
 **Anatomy — five pieces, all required:**
 
-1. **A domain error enum.** One enum per bounded module (auth, transaction, payment-mode, …). Values are `SCREAMING_SNAKE_CASE`. The enum lives near the module it serves: `co.xuno.api.<module>.constants.<Module>Errors` (or `.enums` if the module already uses that package). When a module has multiple error families, group them as nested enums inside a single `interface <Module>DataErrors` (see `co.xuno.api.paymentmode.constants.PaymentModeDataErrors` for the canonical example with `PaymentModeErrors`, `ClientPaymentModeErrors`, `PaymentStructureErrors`).
+1. **A domain error enum.** One enum per bounded module (auth, transaction, payment-mode, …). Values are `SCREAMING_SNAKE_CASE`. The enum lives near the module it serves: `com.example.api.<module>.constants.<Module>Errors` (or `.enums` if the module already uses that package). When a module has multiple error families, group them as nested enums inside a single `interface <Module>DataErrors` (see `com.example.api.paymentmode.constants.PaymentModeDataErrors` for the canonical example with `PaymentModeErrors`, `ClientPaymentModeErrors`, `PaymentStructureErrors`).
 2. **A resource-bundle entry per enum value.** Key format is `<EnumSimpleClassName>.<ENUM_VALUE>=<message text>` and lives in `src/main/resources/i18n/error-messages.properties` (and locale variants `error-messages_en.properties`, `error-messages_en_US.properties`, etc.). Placeholders use `MessageFormat` syntax — `{0}`, `{1}`, `{2}` — and apostrophes are doubled (`''`) because MessageFormat treats a single apostrophe as an escape. The key naming is not optional: `DataErrorBuilder.localized(...)` derives it as `enum.getClass().getSimpleName() + "." + enum.name()`.
 3. **A `DataError` factory in the module's builder catalog.** The catalog is a class (or interface, for static-only contents) named `<Module>DataErrors` / `<Module>ErrorBuilder` / `<Module>Errors`. It exposes:
    - `public static final DataErrorBuilder XXX_ERROR = DataErrorBuilder.localized(<Enum.VALUE>).statusCode(...).fromErrorBundle();` for the no-params case (one allocation, reusable template).
    - `public static DataError xxxError(String paramA, String paramB) { return DataErrorBuilder.localized(...).statusCode(...).params(paramA, paramB).fromErrorBundle().build(); }` for the parameterized case.
    - Construction always ends in `.fromErrorBundle().build()` (or `.fromMessageBundle()` only for user-facing notification copy that lives in `messages.properties` rather than `error-messages.properties`).
-4. **The shared `DataError` and `DataErrorBuilder`** at `co.xuno.api.<package>.query.DataError` / `DataErrorBuilder`. Do not create per-module copies of these — every service already has them.
+4. **The shared `DataError` and `DataErrorBuilder`** at `com.example.api.<package>.query.DataError` / `DataErrorBuilder`. Do not create per-module copies of these — every service already has them.
 5. **`MessageSource` wired in `AppConfig`.** A `ReloadableResourceBundleMessageSource` with basenames `classpath:i18n/messages`, `classpath:i18n/error-messages`, `classpath:i18n/validation-messages`, `UTF-8` encoding, `setCacheSeconds(3600)`. The validator (`LocalValidatorFactoryBean`) calls `setValidationMessageSource(messageSource())` so `@Constraint` messages also localize. New services must mirror this exact config — drift here causes silent fallback to `???key???` rendering in production.
 
 **Service call shape (canonical):**
@@ -6039,7 +6039,7 @@ This bypasses i18n, breaks FE `errorCode` matching (there is no stable code), an
 **Right — enum + catalog method + bundle:**
 
 ```java
-// 1) enum in the module: co.xuno.api.transaction.constants.TransactionErrors
+// 1) enum in the module: com.example.api.transaction.constants.TransactionErrors
 public enum TransactionErrors {
     TRANSACTION_NOT_FOUND,
     TRANSACTION_CANCELLATION_NOT_ALLOWED,
@@ -6051,7 +6051,7 @@ TransactionErrors.TRANSACTION_NOT_FOUND=Transaction [{0}] is not found.
 TransactionErrors.TRANSACTION_CANCELLATION_NOT_ALLOWED=Transaction [{0}] cannot be cancelled in status ''{1}''.
 TransactionErrors.INVALID_TRANSACTION_STATUS=Invalid status ''{0}'' for transaction.
 
-// 3) catalog in the module: co.xuno.api.transaction.constants.TransactionDataErrors
+// 3) catalog in the module: com.example.api.transaction.constants.TransactionDataErrors
 public interface TransactionDataErrors {
 
     DataErrorBuilder TRANSACTION_NOT_FOUND_BUILDER =
@@ -6089,7 +6089,7 @@ public Result<Transaction> cancel(String id) {
 }
 ```
 
-The catalog stays close to the enum (same package) so a reviewer sees enum, bundle key contract, and consumer in one folder. `CommonErrorBuilder` in `co.xuno.api.common.utils` is the canonical example for cross-module errors (`NOT_FOUND_ERROR`, `INVALID_CLIENT_ID_ERROR`, `userAccountLockedError()`, …). `PaymentModeDataErrors` in `co.xuno.api.paymentmode.constants` is the canonical example for module-scoped errors with nested enums.
+The catalog stays close to the enum (same package) so a reviewer sees enum, bundle key contract, and consumer in one folder. `CommonErrorBuilder` in `com.example.api.common.utils` is the canonical example for cross-module errors (`NOT_FOUND_ERROR`, `INVALID_CLIENT_ID_ERROR`, `userAccountLockedError()`, …). `PaymentModeDataErrors` in `com.example.api.paymentmode.constants` is the canonical example for module-scoped errors with nested enums.
 
 **`GlobalExceptionHandler` integration:** Spring exceptions (`MethodArgumentNotValidException`, `MethodArgumentTypeMismatchException`, `AccessDeniedException`, `NoHandlerFoundException`, `HttpRequestMethodNotSupportedException`, `AuthenticationException`) all map to `DataError`s through the same builder catalog — `CommonErrorBuilder.FORBIDDEN_ERROR.build()`, `CommonErrorBuilder.NOT_FOUND_ERROR.build()`, `localized(CommonErrors.INVALID_PARAMETER_VALUE).params(value, name).fromErrorBundle().build()`. Adding a new exception handler in `GlobalExceptionHandler` follows the same rule: never `new DataError(code, "string literal")`; always go through the enum + bundle path.
 
@@ -6291,7 +6291,7 @@ Status: company-customizable standard
 
 Used in:
 
-- `Xonnector`
+- `connector-service`
 
 This standard is for the NestJS integration service in this repo. It should be refined with team-specific conventions while keeping the current module-oriented architecture clear and safe for external-provider work.
 
@@ -6369,7 +6369,7 @@ Status: company-customizable standard
 
 Used in:
 
-- `xuno-webapp`
+- `web-app`
 
 This standard is for the customer-facing Next.js app in this repo. It should be refined around the team’s preferred app-router practices, but it should keep server and client responsibilities explicit.
 
@@ -6444,8 +6444,8 @@ Status: company-customizable standard
 
 Used in:
 
-- `xuno-admin`
-- `xuno-webapp`
+- `admin-app`
+- `web-app`
 
 This standard covers React usage across the frontend apps in this repo. It should be customized per app where necessary, but the team should try to preserve consistent component and state patterns across both codebases.
 
@@ -6460,8 +6460,8 @@ This standard covers React usage across the frontend apps in this repo. It shoul
 ## State Management Guidance
 
 - Prefer the state tool already established by the owning app:
-  - existing stores in `xuno-webapp`
-  - Redux Toolkit in `xuno-admin`
+  - existing stores in `web-app`
+  - Redux Toolkit in `admin-app`
 - Keep state close to its owner. Local component state is preferred for purely local UI concerns.
 - Promote state to shared stores only when it is cross-route, cross-feature, or needed for coordinated async flows.
 - Avoid duplicated sources of truth between store state, server state, and derived UI state.
@@ -6520,8 +6520,8 @@ Status: company-customizable standard
 
 Used in:
 
-- `xunoapp`
-- `xunoapp/packages/design_system`
+- `mobile-app`
+- `mobile-app/packages/design_system`
 
 This standard is for the Flutter applications and shared design-system package in this repo. It should be tuned by the team, but it should preserve clear feature boundaries and keep platform integrations behind stable wrappers.
 
@@ -7634,7 +7634,7 @@ This scaffold is intentionally minimal.
 <<<FILE .vibe/GUARDS.md>>>
 # GUARDS
 
-These are repository-level safety guards for the Xuno monorepo.
+These are repository-level safety guards for the this monorepo.
 
 This is a multi-service, multi-project repo.
 Guards must therefore protect not only local code correctness, but also:
@@ -8455,9 +8455,9 @@ Add build-focused files here when a repeatable repo pattern needs its own packag
 
 # Part 3 — Project-Specific Scaffolding (adapt per repo)
 
-These files define the **content layer** and **machine config**. The *structure and conventions* are reusable; the *contents are Xuno-specific*. For a new repo:
+These files define the **content layer** and **machine config**. The *structure and conventions* are reusable; the *contents are the project-specific*. For a new repo:
 
-- `.claude/project-config.md` — rewrite build/test/lint commands, services, auth boundaries, model-tier mapping for the new repo's stack. (The embedded copy still shows stale Xuno paths — use it only as a shape reference.)
+- `.claude/project-config.md` — rewrite build/test/lint commands, services, auth boundaries, model-tier mapping for the new repo's stack. (The embedded copy still shows stale the project paths — use it only as a shape reference.)
 - `.mcp.json` / `.codex/` — point MCP servers at the new repo.
 - `.claude/context/**` — **regenerate**. One README per category plus one filled example (`account-service`) is embedded to show the expected shape. Create one file per real service/app in the new repo. Use `repomix` to generate code packs and GitNexus for graph/impact, then write the human-readable docs.
 - `.claude/context/builds/INDEX.md` — keep as the canonical build-recap index; entries accrue as `/build-recap` runs.
@@ -8487,13 +8487,13 @@ Spring Boot services:
 
 Node and web projects:
 
-- `Xonnector`: `npm run build`
-- `xuno-admin`: `npm run build`
-- `xuno-webapp`: `npm run build`
+- `connector-service`: `npm run build`
+- `admin-app`: `npm run build`
+- `web-app`: `npm run build`
 
 Flutter:
 
-- `xunoapp`: `flutter build apk --debug`
+- `mobile-app`: `flutter build apk --debug`
   - use a more specific platform build only when the task requires it
 
 ## Test Commands
@@ -8509,26 +8509,26 @@ Spring Boot services:
 
 Node and web projects:
 
-- `Xonnector`: `npm test`
+- `connector-service`: `npm test`
   - e2e: `npm run test:e2e`
-- `xuno-admin`: no dedicated `test` script in `package.json`
+- `admin-app`: no dedicated `test` script in `package.json`
   - use `npm run type-check`
   - use `npm run lint`
   - run Playwright directly when UI or flow coverage matters
-- `xuno-webapp`: no dedicated `test` script in `package.json`
+- `web-app`: no dedicated `test` script in `package.json`
   - use `npm run lint`
   - use `npm run build` as the main validation step
 
 Flutter:
 
-- `xunoapp`: `flutter test`
+- `mobile-app`: `flutter test`
 
 ## Lint And Validation Commands
 
-- `Xonnector`: `npm run check`
-- `xuno-admin`: `npm run lint` and `npm run type-check`
-- `xuno-webapp`: `npm run lint`
-- `xunoapp`: `flutter analyze`
+- `connector-service`: `npm run check`
+- `admin-app`: `npm run lint` and `npm run type-check`
+- `web-app`: `npm run lint`
+- `mobile-app`: `flutter analyze`
 
 ## Environment Hooks
 
@@ -8544,9 +8544,9 @@ Use these operational preflight checks instead:
 Environment notes:
 
 - Spring services require Java 17.
-- Several Spring services resolve private Xuno packages from GitHub Packages using `GIT_USERNAME` and `GIT_TOKEN`.
-- `xuno-webapp` declares Node `>=24` and npm `>=10`.
-- `xunoapp` uses multiple environment files and Flutter entrypoints; preserve the existing environment split.
+- Several Spring services resolve private the project packages from GitHub Packages using `GIT_USERNAME` and `GIT_TOKEN`.
+- `web-app` declares Node `>=24` and npm `>=10`.
+- `mobile-app` uses multiple environment files and Flutter entrypoints; preserve the existing environment split.
 
 ## GitNexus
 
@@ -8558,7 +8558,7 @@ Use GitNexus in this repo for:
 
 Primary reference:
 
-- [`.claude/gitnexus.md`](</C:/Users/Lenovo/Documents/xuno/backend/.claude/gitnexus.md>)
+- [`.claude/gitnexus.md`](</C:/Users/Lenovo/Documents/workspace/.claude/gitnexus.md>)
 
 Recommended first-run command from repo root:
 
@@ -8568,8 +8568,8 @@ npx gitnexus analyze --skills --skip-agents-md --skip-embeddings
 
 Project-scoped Codex MCP config is committed at:
 
-- [`.codex/config.toml`](</C:/Users/Lenovo/Documents/xuno/backend/.codex/config.toml>)
-- [`.mcp.json`](</C:/Users/Lenovo/Documents/xuno/backend/.mcp.json>) for Claude Code project-local MCP config
+- [`.codex/config.toml`](</C:/Users/Lenovo/Documents/workspace/.codex/config.toml>)
+- [`.mcp.json`](</C:/Users/Lenovo/Documents/workspace/.mcp.json>) for Claude Code project-local MCP config
 
 Use GitNexus to improve discovery and review quality, not to replace local standards or exact code inspection.
 
@@ -8639,15 +8639,15 @@ Use `.claude/agents/rules/routing-rules.md` to decide when a task must be escala
 
 ## 2. Directory Structure
 
-- `src/main/java/co/xuno/api/accounting/`
+- `src/main/java/co/project/api/accounting/`
   - wallet, bankaccount, paymentinstrument, qrpayout, accountmanagement
-- `src/main/java/co/xuno/api/v1/`
+- `src/main/java/co/project/api/v1/`
   - user, admin, and internal controllers
-- `src/main/java/co/xuno/api/restclients/`
-  - outbound calls to `userdata-api`, `transaction-service`, `Xonnector`, `Zynk`
-- `src/main/java/co/xuno/api/kafka/`
+- `src/main/java/co/project/api/restclients/`
+  - outbound calls to `userdata-api`, `transaction-service`, `connector-service`, `Zynk`
+- `src/main/java/co/project/api/kafka/`
   - Kafka listeners, models, service
-- `src/main/java/co/xuno/api/migrations/`
+- `src/main/java/co/project/api/migrations/`
   - Mongock migrations
 - `src/main/resources/`
   - `application*.properties`, `kafka.properties`, `db_scripts/`, i18n
@@ -8656,8 +8656,8 @@ Use `.claude/agents/rules/routing-rules.md` to decide when a task must be escala
 
 ## 3. Main Entry Points
 
-- `co.xuno.api.AccountServiceApplication`
-- `co.xuno.api.config.AppConfig`
+- `com.example.api.AccountServiceApplication`
+- `com.example.api.config.AppConfig`
 - Controllers:
   - user: `WalletController`, `BankManagementController`, `SNCLCardController`, `BeneficiaryController`
   - admin: `AdminWalletController`, `AdminBankManagementController`, `AdminPaymentInstrumentController`
@@ -8685,7 +8685,7 @@ Typical flow:
 1. A user/admin/internal controller accepts a wallet, bank, or card request.
 2. Service-layer validators check ownership, account state, partner support, and instrument rules.
 3. The service reads or mutates Mongo entities for wallets, bank accounts, instruments, or partner mappings.
-4. If cross-service coordination is needed, the service calls `userdata-api`, `transaction-service`, or `Xonnector` through `restclients/`.
+4. If cross-service coordination is needed, the service calls `userdata-api`, `transaction-service`, or `connector-service` through `restclients/`.
 5. Kafka events are emitted or consumed for wallet creation, balance sync, bank verification, partner linking, and Plaid/Sila webhook processing.
 
 ## 6. Configs And Env Vars
@@ -8719,7 +8719,7 @@ Recurring env vars:
 - `authentication-api` for JWT issuer and internal OAuth
 - `userdata-api` for user/account/profile data
 - `transaction-service` for wallet/transaction coordination
-- `Xonnector` for some integration-backed workflows
+- `connector-service` for some integration-backed workflows
 - Plaid
 - Sila
 - NCHL
@@ -8750,17 +8750,17 @@ These docs summarize the services in this monorepo that own persistent data.
 Conventions:
 - Focus is on root persisted collections/schemas, not every embedded helper POJO.
 - Spring services mostly persist MongoDB documents with Spring Data annotations.
-- `Xonnector` persists MongoDB documents through NestJS Mongoose schemas.
+- `connector-service` persists MongoDB documents through NestJS Mongoose schemas.
 - "Lifecycle rules" capture important state transitions, uniqueness guarantees, TTL behavior, and operational expectations.
 
 Docs:
-- [account-service.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/context/data-models/account-service.md)
-- [authentication-api.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/context/data-models/authentication-api.md)
-- [couponcode-service.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/context/data-models/couponcode-service.md)
-- [notification-service.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/context/data-models/notification-service.md)
-- [transaction-service.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/context/data-models/transaction-service.md)
-- [userdata-api.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/context/data-models/userdata-api.md)
-- [Xonnector.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/context/data-models/Xonnector.md)
+- [account-service.md](/C:/Users/Lenovo/Documents/workspace/.claude/context/data-models/account-service.md)
+- [authentication-api.md](/C:/Users/Lenovo/Documents/workspace/.claude/context/data-models/authentication-api.md)
+- [couponcode-service.md](/C:/Users/Lenovo/Documents/workspace/.claude/context/data-models/couponcode-service.md)
+- [notification-service.md](/C:/Users/Lenovo/Documents/workspace/.claude/context/data-models/notification-service.md)
+- [transaction-service.md](/C:/Users/Lenovo/Documents/workspace/.claude/context/data-models/transaction-service.md)
+- [userdata-api.md](/C:/Users/Lenovo/Documents/workspace/.claude/context/data-models/userdata-api.md)
+- [connector-service.md](/C:/Users/Lenovo/Documents/workspace/.claude/context/data-models/connector-service.md)
 
 High-value shared patterns:
 - Many services use `AbstractEntity`/`BaseEntity` for ids plus created/updated/deleted metadata.
@@ -8792,7 +8792,7 @@ Primary collections live under `/account-service/api/v1` but the persistence lay
 
 ## Migration Notes
 
-- Mongock scan package: `co.xuno.api.migrations`
+- Mongock scan package: `com.example.api.migrations`
 - Main change units found:
   - `populate-banks-using-nchl`
   - `add-default-nchl-branch-id`
@@ -8821,21 +8821,21 @@ These docs catalog the API-exposing backend services in this monorepo.
 How to read them:
 - Paths are shown relative to each service's configured base path.
 - Spring services usually return `Result<T>` envelopes with one or more `errors` entries on failure.
-- `Xonnector` uses a Nest app with global prefix `api/v1` and returns `Result<T>`-style payloads via shared helpers.
+- `connector-service` uses a Nest app with global prefix `api/v1` and returns `Result<T>`-style payloads via shared helpers.
 - Unless a doc says otherwise, no explicit rate limiting was found in controller/config scans.
 
 Catalogs:
-- [backend-services.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/context/api-catalogs/backend-services.md)
-- [account-service.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/context/api-catalogs/account-service.md)
-- [authentication-api.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/context/api-catalogs/authentication-api.md)
-- [couponcode-service.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/context/api-catalogs/couponcode-service.md)
-- [notification-service.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/context/api-catalogs/notification-service.md)
-- [transaction-service.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/context/api-catalogs/transaction-service.md)
-- [userdata-api.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/context/api-catalogs/userdata-api.md)
-- [Xonnector.md](/C:/Users/Lenovo/Documents/xuno/backend/.claude/context/api-catalogs/Xonnector.md)
+- [backend-services.md](/C:/Users/Lenovo/Documents/workspace/.claude/context/api-catalogs/backend-services.md)
+- [account-service.md](/C:/Users/Lenovo/Documents/workspace/.claude/context/api-catalogs/account-service.md)
+- [authentication-api.md](/C:/Users/Lenovo/Documents/workspace/.claude/context/api-catalogs/authentication-api.md)
+- [couponcode-service.md](/C:/Users/Lenovo/Documents/workspace/.claude/context/api-catalogs/couponcode-service.md)
+- [notification-service.md](/C:/Users/Lenovo/Documents/workspace/.claude/context/api-catalogs/notification-service.md)
+- [transaction-service.md](/C:/Users/Lenovo/Documents/workspace/.claude/context/api-catalogs/transaction-service.md)
+- [userdata-api.md](/C:/Users/Lenovo/Documents/workspace/.claude/context/api-catalogs/userdata-api.md)
+- [connector-service.md](/C:/Users/Lenovo/Documents/workspace/.claude/context/api-catalogs/connector-service.md)
 
 Out of scope:
-- `xuno-webapp`, `xuno-admin`, and `xunoapp` consume APIs but are not primary backend API providers here.
+- `web-app`, `admin-app`, and `mobile-app` consume APIs but are not primary backend API providers here.
 
 <<<END>>>
 
@@ -8872,7 +8872,7 @@ Auth pattern:
 
 - Local `application.properties` uses `/account/api/v1`, but shared/dev/prod configs use `/account-service/api/v1`; prefer the latter for repo-level docs.
 - No repo-local HTTP rate limiter was found.
-- The service is a heavy downstream caller of `userdata-api`, `transaction-service`, `Xonnector`, Plaid, Sila, NCHL, and Zynk, so many `500`-class failures are likely integration-driven.
+- The service is a heavy downstream caller of `userdata-api`, `transaction-service`, `connector-service`, Plaid, Sila, NCHL, and Zynk, so many `500`-class failures are likely integration-driven.
 
 <<<END>>>
 
@@ -8909,12 +8909,12 @@ Treat these files as safety-focused references. They are intended to highlight r
 
 This repo uses several payment and banking partners across multiple services rather than one shared payment gateway.
 
-- `account-service` owns user-facing bank and wallet linking flows, including Plaid link-token creation and linked-account mutation through [`account-service/src/main/java/co/xuno/api/v1/PlaidController.java`](C:/Users/Lenovo/Documents/xuno/backend/account-service/src/main/java/co/xuno/api/v1/PlaidController.java).
+- `account-service` owns user-facing bank and wallet linking flows, including Plaid link-token creation and linked-account mutation through [`account-service/src/main/java/co/project/api/v1/PlaidController.java`](C:/Users/Lenovo/Documents/workspace/account-service/src/main/java/co/project/api/v1/PlaidController.java).
 - `account-service` also contains partner-account registration logic for providers such as Zynk under `partneraccount/` and related `restclients/`.
-- `transaction-service` owns payout orchestration and transaction state changes. For Muthoot, it delegates outward through Xonnector via [`transaction-service/src/main/java/co/xuno/api/payout/muthoot/service/impl/XonnectorMuthootPayoutStrategyImpl.java`](C:/Users/Lenovo/Documents/xuno/backend/transaction-service/src/main/java/co/xuno/api/payout/muthoot/service/impl/XonnectorMuthootPayoutStrategyImpl.java).
+- `transaction-service` owns payout orchestration and transaction state changes. For Muthoot, it delegates outward through connector-service via [`transaction-service/src/main/java/co/project/api/payout/muthoot/service/impl/XonnectorMuthootPayoutStrategyImpl.java`](C:/Users/Lenovo/Documents/workspace/transaction-service/src/main/java/co/project/api/payout/muthoot/service/impl/XonnectorMuthootPayoutStrategyImpl.java).
 - `transaction-service` also contains NCHL and Sila payout or status-sync paths, plus webhook-driven status updates.
 - `userdata-api` participates in provider-backed onboarding and KYC flows, especially for Sila and Zynk.
-- `Xonnector` is the main integration boundary for partner-specific payment protocols. Muthoot is implemented there via [`Xonnector/src/payment/services/muthoot-payment.service.ts`](C:/Users/Lenovo/Documents/xuno/backend/Xonnector/src/payment/services/muthoot-payment.service.ts), SOAP client adapters, persistence, and BullMQ follow-up jobs.
+- `connector-service` is the main integration boundary for partner-specific payment protocols. Muthoot is implemented there via [`connector-service/src/payment/services/muthoot-payment.service.ts`](C:/Users/Lenovo/Documents/workspace/connector-service/src/payment/services/muthoot-payment.service.ts), SOAP client adapters, persistence, and BullMQ follow-up jobs.
 
 The common pattern is:
 
@@ -8935,20 +8935,20 @@ The common pattern is:
 
 ## Files Typically Touched
 
-- `account-service/src/main/java/co/xuno/api/v1/PlaidController.java`
-- `account-service/src/main/java/co/xuno/api/partneraccount/`
-- `account-service/src/main/java/co/xuno/api/restclients/`
-- `transaction-service/src/main/java/co/xuno/api/payout/`
-- `transaction-service/src/main/java/co/xuno/api/transaction/fsm/`
-- `transaction-service/src/main/java/co/xuno/api/restclients/`
-- `transaction-service/src/main/java/co/xuno/api/webhooks/`
-- `userdata-api/src/main/java/co/xuno/api/webhooks/`
-- `userdata-api/src/main/java/co/xuno/api/restclients/`
-- `Xonnector/src/payment/`
-- `Xonnector/src/refund/`
-- `Xonnector/src/report/`
-- `Xonnector/src/settled-session/`
-- `Xonnector/src/kafka/`
+- `account-service/src/main/java/co/project/api/v1/PlaidController.java`
+- `account-service/src/main/java/co/project/api/partneraccount/`
+- `account-service/src/main/java/co/project/api/restclients/`
+- `transaction-service/src/main/java/co/project/api/payout/`
+- `transaction-service/src/main/java/co/project/api/transaction/fsm/`
+- `transaction-service/src/main/java/co/project/api/restclients/`
+- `transaction-service/src/main/java/co/project/api/webhooks/`
+- `userdata-api/src/main/java/co/project/api/webhooks/`
+- `userdata-api/src/main/java/co/project/api/restclients/`
+- `connector-service/src/payment/`
+- `connector-service/src/refund/`
+- `connector-service/src/report/`
+- `connector-service/src/settled-session/`
+- `connector-service/src/kafka/`
 - service `application*.properties`, `kafka.properties`, and provider-specific config classes
 
 ## Tests Required
@@ -8962,8 +8962,8 @@ The common pattern is:
 
 Existing examples worth following:
 
-- [`Xonnector/test/unit/payment/muthoot-payment.service.spec.ts`](C:/Users/Lenovo/Documents/xuno/backend/Xonnector/test/unit/payment/muthoot-payment.service.spec.ts)
-- [`Xonnector/test/unit/payment/muthoot-soap-client.service.spec.ts`](C:/Users/Lenovo/Documents/xuno/backend/Xonnector/test/unit/payment/muthoot-soap-client.service.spec.ts)
+- [`connector-service/test/unit/payment/muthoot-payment.service.spec.ts`](C:/Users/Lenovo/Documents/workspace/connector-service/test/unit/payment/muthoot-payment.service.spec.ts)
+- [`connector-service/test/unit/payment/muthoot-soap-client.service.spec.ts`](C:/Users/Lenovo/Documents/workspace/connector-service/test/unit/payment/muthoot-soap-client.service.spec.ts)
 
 ## Common Failure Modes
 
@@ -8980,7 +8980,7 @@ Existing examples worth following:
 <<<FILE .claude/context/repomix/README.md>>>
 # Repomix Artifacts
 
-These files are generated discovery artifacts for the Xuno monorepo.
+These files are generated discovery artifacts for the this monorepo.
 
 ## Scan Strategy
 
@@ -9008,10 +9008,10 @@ Per-service scans:
 - `notification-service`
 - `transaction-service`
 - `userdata-api`
-- `Xonnector`
-- `xuno-admin`
-- `xuno-webapp`
-- `xunoapp`
+- `connector-service`
+- `admin-app`
+- `web-app`
+- `mobile-app`
 
 ## What Each Service Pack Includes
 
@@ -9026,7 +9026,7 @@ Spring services:
 - `script/**`
 - `.github/**`
 
-`Xonnector`:
+`connector-service`:
 
 - `src/**`
 - `test/**`
@@ -9036,7 +9036,7 @@ Spring services:
 - `README.md`, `AGENTS.md`, `CLAUDE.md`
 - `.github/**`
 
-`xuno-admin`:
+`admin-app`:
 
 - `src/**`
 - `tests/**`
@@ -9046,7 +9046,7 @@ Spring services:
 - `README.md`, `AGENTS.md`, `CLAUDE.md`
 - `.vibe/**`, `.claude/**`, `.github/**`
 
-`xuno-webapp`:
+`web-app`:
 
 - `src/**`
 - `Docs/**`
@@ -9056,7 +9056,7 @@ Spring services:
 - `README.md`, `AGENTS.md`, `CLAUDE.md`
 - `.github/**`
 
-`xunoapp`:
+`mobile-app`:
 
 - `lib/**`
 - `test/**`
@@ -9127,7 +9127,7 @@ All builds discoverable here. Grep by slug or service to find related prior work
 |------|---------|--------|------|--------|-----|
 | receiver-tracking | v1 | shipped | 2026-06-06 | GSB2-115-receiver-tracking | transaction-service#758, notification-service#181 (meta not PR'd) |
 | receiver-account-claim | v1 | shipped | 2026-06-08 | GSB2-127 | userdata-api#676, authentication-api#245 (meta not PR'd) |
-| ledger-event-contract-sync | v1 | shipped | 2026-06-08 | hotfix/ledger-event-contract-sync | Xonnector#70 (meta not PR'd) |
+| ledger-event-contract-sync | v1 | shipped | 2026-06-08 | hotfix/ledger-event-contract-sync | connector-service#70 (meta not PR'd) |
 | signup-promotion-create-coupons | v1 | init | 2026-06-17 | feature/signup-promotion-create-coupons | — |
 
 <<<END>>>
@@ -9140,7 +9140,7 @@ All builds discoverable here. Grep by slug or service to find related prior work
 
 Paste this file into the new repo and instruct:
 
-> "For every `<<<FILE path>>> … <<<END>>>` block in AGENTIC-BOOTSTRAP.md, create the file at `path` with the exact content between the markers. Apply Part 2 verbatim. For Part 3, keep the file structure but replace Xuno service names, commands, and paths with this repo's own. Then create the empty directories listed in Part 3. Finally adapt root `AGENTS.md`'s service inventory and `.claude/project-config.md` commands to this repo."
+> "For every `<<<FILE path>>> … <<<END>>>` block in AGENTIC-BOOTSTRAP.md, create the file at `path` with the exact content between the markers. Apply Part 2 verbatim. For Part 3, keep the file structure but replace the project service names, commands, and paths with this repo's own. Then create the empty directories listed in Part 3. Finally adapt root `AGENTS.md`'s service inventory and `.claude/project-config.md` commands to this repo."
 
 ## Option B — Run the extractor
 
@@ -9183,7 +9183,7 @@ echo "done. Now adapt AGENTS.md + .claude/project-config.md to this repo."
 
 After extraction:
 
-1. Edit root `AGENTS.md` — replace the Xuno service inventory and command list with the new repo's services/commands.
+1. Edit root `AGENTS.md` — replace the service inventory and command list with the new repo's services/commands.
 2. Edit `.claude/project-config.md` — set this repo's build/test/lint commands, auth boundaries, model-tier mapping.
 3. Regenerate `.claude/context/**` for the real services (repomix + GitNexus, then write docs).
 4. Confirm `.claude/settings.json` plugins/statusline and `.claude/settings.local.json` permissions fit the new environment.
@@ -9191,4 +9191,4 @@ After extraction:
 
 ---
 
-*Generated from the `xuno-agentic` meta-repo. Part 2 = portable framework (verbatim). Part 3 = project-specific (adapt). The `.claude/context/**` content and `.vibe/builds/**` history are intentionally excluded — regenerate them per repo.*
+*Generated from the `agentic-meta` meta-repo. Part 2 = portable framework (verbatim). Part 3 = project-specific (adapt). The `.claude/context/**` content and `.vibe/builds/**` history are intentionally excluded — regenerate them per repo.*

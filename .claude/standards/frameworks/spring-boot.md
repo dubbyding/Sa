@@ -124,7 +124,7 @@ Every service is split into a public interface and a package-private implementat
 `OrderService.java` — interface (Javadoc here):
 
 ```java
-package co.xuno.order;
+package com.example.order;
 
 public interface OrderService {
 
@@ -142,7 +142,7 @@ public interface OrderService {
 `OrderServiceImpl.java` — impl (no Javadoc on the public method; private helpers get Javadoc):
 
 ```java
-package co.xuno.order;
+package com.example.order;
 
 @Service
 @RequiredArgsConstructor
@@ -538,13 +538,13 @@ Why: error text is not part of the service contract. It is locale-, brand-, and 
 
 **Anatomy — five pieces, all required:**
 
-1. **A domain error enum.** One enum per bounded module (auth, transaction, payment-mode, …). Values are `SCREAMING_SNAKE_CASE`. The enum lives near the module it serves: `co.xuno.api.<module>.constants.<Module>Errors` (or `.enums` if the module already uses that package). When a module has multiple error families, group them as nested enums inside a single `interface <Module>DataErrors` (see `co.xuno.api.paymentmode.constants.PaymentModeDataErrors` for the canonical example with `PaymentModeErrors`, `ClientPaymentModeErrors`, `PaymentStructureErrors`).
+1. **A domain error enum.** One enum per bounded module (auth, transaction, payment-mode, …). Values are `SCREAMING_SNAKE_CASE`. The enum lives near the module it serves: `com.example.api.<module>.constants.<Module>Errors` (or `.enums` if the module already uses that package). When a module has multiple error families, group them as nested enums inside a single `interface <Module>DataErrors` (see `com.example.api.paymentmode.constants.PaymentModeDataErrors` for the canonical example with `PaymentModeErrors`, `ClientPaymentModeErrors`, `PaymentStructureErrors`).
 2. **A resource-bundle entry per enum value.** Key format is `<EnumSimpleClassName>.<ENUM_VALUE>=<message text>` and lives in `src/main/resources/i18n/error-messages.properties` (and locale variants `error-messages_en.properties`, `error-messages_en_US.properties`, etc.). Placeholders use `MessageFormat` syntax — `{0}`, `{1}`, `{2}` — and apostrophes are doubled (`''`) because MessageFormat treats a single apostrophe as an escape. The key naming is not optional: `DataErrorBuilder.localized(...)` derives it as `enum.getClass().getSimpleName() + "." + enum.name()`.
 3. **A `DataError` factory in the module's builder catalog.** The catalog is a class (or interface, for static-only contents) named `<Module>DataErrors` / `<Module>ErrorBuilder` / `<Module>Errors`. It exposes:
    - `public static final DataErrorBuilder XXX_ERROR = DataErrorBuilder.localized(<Enum.VALUE>).statusCode(...).fromErrorBundle();` for the no-params case (one allocation, reusable template).
    - `public static DataError xxxError(String paramA, String paramB) { return DataErrorBuilder.localized(...).statusCode(...).params(paramA, paramB).fromErrorBundle().build(); }` for the parameterized case.
    - Construction always ends in `.fromErrorBundle().build()` (or `.fromMessageBundle()` only for user-facing notification copy that lives in `messages.properties` rather than `error-messages.properties`).
-4. **The shared `DataError` and `DataErrorBuilder`** at `co.xuno.api.<package>.query.DataError` / `DataErrorBuilder`. Do not create per-module copies of these — every service already has them.
+4. **The shared `DataError` and `DataErrorBuilder`** at `com.example.api.<package>.query.DataError` / `DataErrorBuilder`. Do not create per-module copies of these — every service already has them.
 5. **`MessageSource` wired in `AppConfig`.** A `ReloadableResourceBundleMessageSource` with basenames `classpath:i18n/messages`, `classpath:i18n/error-messages`, `classpath:i18n/validation-messages`, `UTF-8` encoding, `setCacheSeconds(3600)`. The validator (`LocalValidatorFactoryBean`) calls `setValidationMessageSource(messageSource())` so `@Constraint` messages also localize. New services must mirror this exact config — drift here causes silent fallback to `???key???` rendering in production.
 
 **Service call shape (canonical):**
@@ -601,7 +601,7 @@ This bypasses i18n, breaks FE `errorCode` matching (there is no stable code), an
 **Right — enum + catalog method + bundle:**
 
 ```java
-// 1) enum in the module: co.xuno.api.transaction.constants.TransactionErrors
+// 1) enum in the module: com.example.api.transaction.constants.TransactionErrors
 public enum TransactionErrors {
     TRANSACTION_NOT_FOUND,
     TRANSACTION_CANCELLATION_NOT_ALLOWED,
@@ -613,7 +613,7 @@ TransactionErrors.TRANSACTION_NOT_FOUND=Transaction [{0}] is not found.
 TransactionErrors.TRANSACTION_CANCELLATION_NOT_ALLOWED=Transaction [{0}] cannot be cancelled in status ''{1}''.
 TransactionErrors.INVALID_TRANSACTION_STATUS=Invalid status ''{0}'' for transaction.
 
-// 3) catalog in the module: co.xuno.api.transaction.constants.TransactionDataErrors
+// 3) catalog in the module: com.example.api.transaction.constants.TransactionDataErrors
 public interface TransactionDataErrors {
 
     DataErrorBuilder TRANSACTION_NOT_FOUND_BUILDER =
@@ -651,7 +651,7 @@ public Result<Transaction> cancel(String id) {
 }
 ```
 
-The catalog stays close to the enum (same package) so a reviewer sees enum, bundle key contract, and consumer in one folder. `CommonErrorBuilder` in `co.xuno.api.common.utils` is the canonical example for cross-module errors (`NOT_FOUND_ERROR`, `INVALID_CLIENT_ID_ERROR`, `userAccountLockedError()`, …). `PaymentModeDataErrors` in `co.xuno.api.paymentmode.constants` is the canonical example for module-scoped errors with nested enums.
+The catalog stays close to the enum (same package) so a reviewer sees enum, bundle key contract, and consumer in one folder. `CommonErrorBuilder` in `com.example.api.common.utils` is the canonical example for cross-module errors (`NOT_FOUND_ERROR`, `INVALID_CLIENT_ID_ERROR`, `userAccountLockedError()`, …). `PaymentModeDataErrors` in `com.example.api.paymentmode.constants` is the canonical example for module-scoped errors with nested enums.
 
 **`GlobalExceptionHandler` integration:** Spring exceptions (`MethodArgumentNotValidException`, `MethodArgumentTypeMismatchException`, `AccessDeniedException`, `NoHandlerFoundException`, `HttpRequestMethodNotSupportedException`, `AuthenticationException`) all map to `DataError`s through the same builder catalog — `CommonErrorBuilder.FORBIDDEN_ERROR.build()`, `CommonErrorBuilder.NOT_FOUND_ERROR.build()`, `localized(CommonErrors.INVALID_PARAMETER_VALUE).params(value, name).fromErrorBundle().build()`. Adding a new exception handler in `GlobalExceptionHandler` follows the same rule: never `new DataError(code, "string literal")`; always go through the enum + bundle path.
 
