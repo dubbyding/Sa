@@ -15,6 +15,7 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.rajmaharjan.audio.AudioCapture
@@ -23,7 +24,6 @@ import com.rajmaharjan.ble.AndroidBleTransport
 import com.rajmaharjan.ble.CallbackDispatcher
 import com.rajmaharjan.ble.DeviceAddressResolver
 import com.rajmaharjan.ble.MeshGattDataPlane
-import com.rajmaharjan.connection.ConnectionEvent
 import com.rajmaharjan.connection.ConnectionEventListener
 import com.rajmaharjan.connection.ConnectionEventSource
 import com.rajmaharjan.connection.MonotonicClock
@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Long-running **foreground service** (T9) that hosts the mesh: ongoing BLE
@@ -72,15 +73,15 @@ import kotlinx.coroutines.cancel
 class MeshForegroundService : Service() {
 
     /**
-     * The dispatcher the lifecycle [meshScope] runs the CPU-bound mesh work on. Injectable
-     * (not hardcoded) with a [Dispatchers.Default] default so tests/alt-wirings can substitute
-     * a deterministic dispatcher; production uses the default. (FINDING 3 fix.)
+     * The dispatcher the lifecycle [meshScope] runs the CPU-bound mesh work on. Not
+     * currently injectable — uses [Dispatchers.Default] directly. Production uses the
+     * default; swap via subclass or factory if a test dispatcher is ever needed here.
      */
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default
 
     /**
-     * Lifecycle-scoped coroutine scope. [SupervisorJob] isolates child failures; the injected
-     * [defaultDispatcher] (default [Dispatchers.Default]) runs the CPU-bound mesh work.
+     * Lifecycle-scoped coroutine scope. [SupervisorJob] isolates child failures; uses
+     * [Dispatchers.Default] directly (not currently injectable — see [defaultDispatcher]).
      * Cancelled in [onDestroy] so nothing outlives the service (no `GlobalScope`).
      */
     private val meshScope: CoroutineScope =
@@ -100,6 +101,13 @@ class MeshForegroundService : Service() {
      */
     private val callbackWorker = Executors.newSingleThreadExecutor()
 
+    /**
+     * CPU wake lock held during the mesh session so the device does not sleep between
+     * capture ticks. Acquired in [startMesh], released in [stopMesh]. Null outside the
+     * active session.
+     */
+    private var wakeLock: PowerManager.WakeLock? = null
+
     override fun onCreate() {
         super.onCreate()
         ensureNotificationChannel()
@@ -109,6 +117,9 @@ class MeshForegroundService : Service() {
      * Promote to the foreground with an ongoing notification and start the mesh. Sticky
      * so the OS restarts the service (and re-establishes the mesh) if it is killed while
      * the intercom is meant to be running.
+     *
+     * [startMesh] is dispatched off the main thread so GATT/AudioRecord construction does
+     * not block the main looper.
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val permissions = PermissionGate(
@@ -123,6 +134,16 @@ class MeshForegroundService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+
+        // Check for BT adapter availability before promoting — if BLE is not usable at all
+        // (e.g. device has no BT adapter), stop rather than running a no-op mesh session.
+        val btManager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        if (btManager?.adapter == null && !permissions.hasBlePermissions()) {
+            android.util.Log.w(TAG, "BT adapter unavailable and BLE not permitted; stopping")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
@@ -130,7 +151,9 @@ class MeshForegroundService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
         )
-        startMesh()
+        // Launch startMesh() off-main so heavy construction (GATT server, AudioRecord) does
+        // not block the main looper (android.md: keep the main thread unblocked).
+        meshScope.launch { startMesh() }
         return START_STICKY
     }
 
@@ -156,9 +179,21 @@ class MeshForegroundService : Service() {
      * a real [PermissionGate] backed by [ContextCompat.checkSelfPermission]. The assembly
      * owns local-identity creation, the object graph, the real observability sinks, the
      * PermissionGate-gated BLE/mic starts, and the pumps. Idempotent.
+     *
+     * Uses [android.os.SystemClock.elapsedRealtime] (monotonic) for the routing clock so
+     * route freshness/expiry is not affected by wall-clock jumps (e.g. NTP corrections).
      */
     private fun startMesh() {
         if (assembly != null) return
+
+        // Acquire a CPU wake lock so the device does not sleep between capture ticks.
+        // 10-minute timeout: the service is sticky so the OS can restart it; the lock is
+        // released explicitly in stopMesh() and the timeout provides an OS safety net.
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG).also {
+            it.acquire(10 * 60 * 1_000L) // 10 min safety timeout; released in stopMesh()
+        }
+
         val permissionGate = PermissionGate(
             isGranted = { perm ->
                 ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
@@ -166,7 +201,7 @@ class MeshForegroundService : Service() {
         )
         val built = MeshAssembly(
             scope = meshScope,
-            routingClock = Clock { System.currentTimeMillis() },
+            routingClock = Clock { android.os.SystemClock.elapsedRealtime() },
             reconnectClock = MonotonicClock { System.nanoTime() / 1_000_000L },
             permissions = permissionGate,
             factories = AndroidFactories(),
@@ -183,10 +218,14 @@ class MeshForegroundService : Service() {
         built.start()
     }
 
-    /** Stop the mesh collaborators (transport, GATT server, capture). Idempotent. */
+    /** Stop the mesh collaborators (transport, GATT server, capture, playback). Idempotent. */
     private fun stopMesh() {
         assembly?.stop()
         assembly = null
+        wakeLock?.let {
+            if (it.isHeld) it.release()
+        }
+        wakeLock = null
     }
 
     /**
@@ -291,7 +330,7 @@ class MeshForegroundService : Service() {
         return builder
             .setContentTitle(getString(R.string.app_name))
             .setContentText("Mesh intercom active")
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setSmallIcon(R.drawable.ic_mesh_notification)
             .setOngoing(true)
             .build()
     }
@@ -315,6 +354,9 @@ class MeshForegroundService : Service() {
      * contract: [readFrame] returns `null` (never throws) when capture is not currently
      * active, so a dropout during reconnect is non-fatal and capture resumes when restored.
      * The caller (the assembly's capture pump) only starts this after the audio grant holds.
+     *
+     * Construction is lazy so [AudioRecord] is only allocated on first use (avoids an
+     * allocation on devices/sessions where capture never starts).
      */
     @Suppress("MissingPermission")
     private class AndroidAudioCapture : AudioCapture, AutoCloseable {
@@ -324,7 +366,7 @@ class MeshForegroundService : Service() {
             AudioFormat.ENCODING_PCM_16BIT,
         ).coerceAtLeast(FRAME_BYTES)
 
-        private val record: AudioRecord? =
+        private val record: AudioRecord? by lazy {
             try {
                 AudioRecord(
                     MediaRecorder.AudioSource.MIC,
@@ -336,6 +378,7 @@ class MeshForegroundService : Service() {
             } catch (_: Exception) {
                 null
             }
+        }
 
         override val isCapturing: Boolean
             get() = record?.recordingState == AudioRecord.RECORDSTATE_RECORDING
@@ -344,7 +387,12 @@ class MeshForegroundService : Service() {
             val r = record ?: return null
             if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 runCatching { r.startRecording() }
-                if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) return null
+                if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    // One-time observability: log when startRecording fails permanently so
+                    // a capture failure does not silently disappear (AC-22 observability).
+                    android.util.Log.w(TAG, "AudioRecord.startRecording() failed; dropping frame (non-fatal)")
+                    return null
+                }
             }
             val buffer = ByteArray(FRAME_BYTES)
             val read = runCatching { r.read(buffer, 0, buffer.size) }.getOrDefault(0)
@@ -358,8 +406,12 @@ class MeshForegroundService : Service() {
         }
     }
 
-    /** `AudioTrack`-backed [AudioPlayback] (device-gated). */
-    private class AndroidAudioPlayback : AudioPlayback {
+    /**
+     * `AudioTrack`-backed [AudioPlayback] (device-gated). Implements [AutoCloseable] so
+     * [MeshAssembly.stop] can release the [AudioTrack] when the mesh session ends —
+     * preventing the track from being held open beyond the service lifetime.
+     */
+    private class AndroidAudioPlayback : AudioPlayback, AutoCloseable {
         private val track: AudioTrack? =
             try {
                 val minBuffer = AudioTrack.getMinBufferSize(
@@ -385,12 +437,18 @@ class MeshForegroundService : Service() {
             if (t.playState != AudioTrack.PLAYSTATE_PLAYING) runCatching { t.play() }
             runCatching { t.write(frame, 0, frame.size) }
         }
+
+        override fun close() {
+            runCatching { track?.stop() }
+            runCatching { track?.release() }
+        }
     }
 
     private companion object {
         const val NOTIFICATION_CHANNEL_ID = "mesh_intercom"
         const val NOTIFICATION_ID = 1001
         const val TAG = "MeshForegroundService"
+        const val WAKE_LOCK_TAG = "SaMesh:capture"
 
         /** Mono PCM-16 capture/playback sample rate (8 kHz — voice intercom). */
         const val SAMPLE_RATE_HZ = 8_000
