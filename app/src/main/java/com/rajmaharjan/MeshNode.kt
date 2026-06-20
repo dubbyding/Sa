@@ -328,7 +328,7 @@ class MeshNode(
             sourceId = selfId,
             destinationId = destinationId,
             channelId = channelId,
-            packetId = 0L,
+            packetId = 0L, // placeholder packetId; replaced by the outbound counter in the replay-guard task
             payload = payload,
             signature = EMPTY_SIGNATURE,
             ttl = ttl,

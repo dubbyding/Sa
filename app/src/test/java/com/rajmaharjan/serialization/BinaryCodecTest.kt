@@ -296,6 +296,7 @@ class BinaryCodecTest {
         assertEquals(Long.MAX_VALUE, decoded.sourceId)
         assertEquals(Long.MIN_VALUE, decoded.destinationId)
         assertEquals(Int.MAX_VALUE, decoded.channelId)
+        assertEquals(Long.MAX_VALUE, decoded.packetId)
     }
 
     @Test
