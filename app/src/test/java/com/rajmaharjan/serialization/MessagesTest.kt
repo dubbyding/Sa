@@ -144,6 +144,7 @@ class MessagesTest {
         assertNotEquals(base, base.copy(sourceId = 99L))
         assertNotEquals(base, base.copy(destinationId = 99L))
         assertNotEquals(base, base.copy(channelId = 99))
+        assertNotEquals(base, base.copy(packetId = 99L))
     }
 
     @Test
