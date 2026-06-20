@@ -24,6 +24,9 @@ import com.rajmaharjan.security.PacketSigner
 import com.rajmaharjan.security.PeerKeyStore
 import com.rajmaharjan.serialization.ChannelId
 import com.rajmaharjan.serialization.DeviceId
+import com.rajmaharjan.ui.bridge.MeshStatePublisher
+import com.rajmaharjan.ui.viewmodel.StateMappers
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -86,6 +89,10 @@ import kotlinx.coroutines.launch
  * @param factories the Android-bound collaborator factories (real in production; fakes in tests).
  * @param onPairingResult real observability sink for pairing verdicts (non-secret only).
  * @param onDrop real observability sink for dropped inbound packets (non-secret only).
+ * @param statePublisher optional **additive** UI-state publisher (T3): when supplied, the
+ *   assembly tees its existing `ConnectionEvent` listener + pairing sink into it and publishes
+ *   the declared channels. Observation only — it never alters protocol, security, ordering, or
+ *   the capture pump. `null` (default, and in JVM tests) disables all UI teeing.
  * @param defaultChannelId the channel the capture pump sends on (single-channel v1 default).
  * @param defaultTtl initial hop budget for captured audio packets.
  */
@@ -97,6 +104,7 @@ class MeshAssembly(
     private val factories: Factories,
     private val onPairingResult: (MeshNode.PairingOutcome) -> Unit,
     private val onDrop: (MeshNode.DropEvent) -> Unit,
+    private val statePublisher: MeshStatePublisher? = null,
     private val defaultChannelId: ChannelId = DEFAULT_CHANNEL_ID,
     private val defaultTtl: Int = DEFAULT_TTL,
     private val capturePeriodMillis: Long = DEFAULT_CAPTURE_PERIOD_MILLIS,
@@ -189,6 +197,20 @@ class MeshAssembly(
     private var eventSubscription: ConnectionEventSource.Subscription? = null
     private val pumpJobs = mutableListOf<Job>()
 
+    /**
+     * The channel registry, retained so the UI-state publisher can read declared channels and
+     * the ViewModel-driven subscription action can mutate subscriptions (the ViewModel is the
+     * sole caller — AC-UI-16). Set in [start]; cleared in [stop].
+     */
+    private var channelRegistry: ChannelRegistry? = null
+
+    /**
+     * Additive UI-only push-to-talk flag (T3). Mirrors the user's PTT control state for the UI;
+     * v1 ships the control + visual contract only — it does NOT re-gate the FROZEN capture pump
+     * (audio path frozen per GOAL). Thread-safe; flipped from the service's control intents.
+     */
+    private val transmitting = AtomicBoolean(false)
+
     /** `true` between [start] and [stop]; guards idempotency. `@Volatile` so the pump threads
      *  on [Dispatchers.Default] see the write from [stop] without a memory-barrier delay. */
     @Volatile private var started = false
@@ -223,6 +245,7 @@ class MeshAssembly(
             declareGroup(defaultChannelId)
             subscribe(defaultChannelId)
         }
+        this.channelRegistry = channelRegistry
         val playRelayDecider = PlayRelayDecider(channelRegistry)
 
         // Security graph: signer over this node's key, store, bond-gated pairing authority.
@@ -267,7 +290,14 @@ class MeshAssembly(
             audioPipeline = audioPipeline,
             pairingAuthority = pairingAuthority,
             link = meshDataPlane.link,
-            onPairingResult = onPairingResult, // (3) REAL sinks — never no-op in production.
+            // (3) REAL sinks — never no-op in production. Additive UI tee (T3): the existing
+            // observability sink runs first/unchanged, then the verdict is mirrored to the UI
+            // pairing SharedFlow (one-shot). The UI tee is purely additive — it cannot alter the
+            // pairing verdict (the authority already decided it).
+            onPairingResult = { outcome ->
+                onPairingResult(outcome)
+                statePublisher?.publishPairingOutcome(outcome)
+            },
             onDrop = onDrop,
             nextPacketId = AtomicLong(routingClock.nowMillis()).let { c -> { c.getAndIncrement() } },
         )
@@ -278,6 +308,10 @@ class MeshAssembly(
         // rssi/bond → PeerRegistry). On disconnect, also purge routes via the gone peer.
         eventSubscription = meshTransport.subscribe { event ->
             registry.onEvent(event)
+            // Additive UI tee (T3): mirror the SAME event into the UI peer reducer (observation
+            // only — the registry above remains the authoritative consumer; this changes nothing
+            // about routing/reconnect/bond logic below).
+            statePublisher?.publishConnectionEvent(event)
             when (event) {
                 is com.rajmaharjan.connection.ConnectionEvent.Disconnected -> {
                     reconnectScheduler?.onDisconnected(event.deviceId)
@@ -319,6 +353,51 @@ class MeshAssembly(
 
         // (5) PUMPS on the injected scope (PLAN D10; AC-22, AC-36). No GlobalScope.
         launchPumps(node, engine, registry)
+
+        // (6) Additive UI-state wiring (T3): register the ViewModel-driven subscribe action (the
+        // ViewModel is the SOLE caller — AC-UI-16) and publish the initial declared channels.
+        statePublisher?.let { pub ->
+            pub.setSubscriptionAction { channelId ->
+                // Single-active-channel v1: subscribe the chosen channel, unsubscribe the others,
+                // then re-publish. The registry remains the sole owner of subscription state.
+                channelRegistry?.let { reg ->
+                    publishedChannelIds.forEach { existing ->
+                        if (existing != channelId) reg.unsubscribe(existing)
+                    }
+                    reg.subscribe(channelId)
+                    pub.publishChannels(channelSnapshots())
+                }
+            }
+            pub.publishChannels(channelSnapshots())
+        }
+    }
+
+    /**
+     * Set the additive UI push-to-talk flag (T3). Control + visual contract only — it does NOT
+     * touch the FROZEN capture pump (audio path frozen per GOAL). Thread-safe; no-op after stop.
+     */
+    fun setTransmitting(value: Boolean) {
+        if (!started) return
+        transmitting.set(value)
+    }
+
+    /** `true` while the user is holding PTT (additive UI-only flag; capture pump unaffected). */
+    fun isTransmitting(): Boolean = transmitting.get()
+
+    /**
+     * The channel ids whose kind/subscription the UI snapshot reports. In v1 the only declared
+     * channel is [defaultChannelId]; kept as a single source so the subscribe action and the
+     * snapshot agree on which channels to publish.
+     */
+    private val publishedChannelIds: List<ChannelId> get() = listOf(defaultChannelId)
+
+    /** Build the declared-channel snapshots for the UI publisher from the live registry. */
+    private fun channelSnapshots(): List<StateMappers.ChannelSnapshot> {
+        val reg = channelRegistry ?: return emptyList()
+        return publishedChannelIds.mapNotNull { id ->
+            val kind = reg.kindOf(id) ?: return@mapNotNull null
+            StateMappers.ChannelSnapshot(id = id, kind = kind, subscribed = reg.isSubscribed(id))
+        }
     }
 
     /**
@@ -356,9 +435,15 @@ class MeshAssembly(
                             connectedPeers = registry.connectedPeers(),
                         )
                     }
-                } else {
-                    delay(capturePeriodMillis) // yield while audio grant absent; avoid tight spin
                 }
+                // Suspend every iteration (both grant present and absent). This is the loop's
+                // sole suspension/cancellation point: AudioRecord.read() does NOT reliably block
+                // (it returns immediately when the record is null / not yet recording, and in JVM
+                // tests there is no real device), so without this delay the granted path is a tight
+                // busy-loop that pins a CPU core in production and never yields under a virtual-time
+                // test dispatcher. The ~capturePeriodMillis cadence is acceptable on top of any real
+                // read latency.
+                delay(capturePeriodMillis)
             }
         }
         // Announcement pump.
@@ -421,6 +506,12 @@ class MeshAssembly(
         eventSubscription?.cancel()
         eventSubscription = null
 
+        // Additive UI teardown (T3): stop driving the bus. Unregister the subscription action so a
+        // late UI call cannot reach the torn-down registry, and drop the UI transmit flag. The
+        // service additionally calls MeshStateBus.reset(); both are idempotent.
+        statePublisher?.setSubscriptionAction(null)
+        transmitting.set(false)
+
         transport?.stop()
         dataPlane?.stop()
         // Capture is an interface seam; the device-backed impl releases AudioRecord on stop.
@@ -440,6 +531,7 @@ class MeshAssembly(
         routingEngine = null
         reconnectScheduler = null
         meshNode = null
+        channelRegistry = null
     }
 
     private fun runCatchingClose(closeable: AutoCloseable) {

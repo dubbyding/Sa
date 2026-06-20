@@ -2,38 +2,51 @@ package com.rajmaharjan
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.viewModels
+import androidx.lifecycle.ViewModelProvider
 import androidx.core.content.ContextCompat
+import com.rajmaharjan.ui.IntercomApp
+import com.rajmaharjan.ui.viewmodel.IntercomViewModel
+import com.rajmaharjan.ui.viewmodel.PermissionRowUiState
+import com.rajmaharjan.ui.viewmodel.StateMappers
 
 /**
- * App entry point (T15, AC-37) — a **thin shell** (android.md "keep the UI/host a thin shell
- * over the layers") that owns **no** mesh logic. Its only job is the runtime
- * permission → foreground-service start handoff so the app is reachable from the launcher.
+ * App entry point (T9) — a thin shell that owns the runtime permission → foreground-service
+ * handoff and hosts the Compose UI.
  *
- * ## Flow
+ * ## Fail-closed permission path
  *
- * On launch, build a [PermissionGate] backed by [ContextCompat.checkSelfPermission] (and the
- * default [android.os.Build.VERSION.SDK_INT], so the SDK-aware BLE set is correct on this device).
- * Ask the gate for [PermissionGate.missingPermissions] — the set actually missing on *this*
- * device — and **request exactly those** (never assume a fixed set). If nothing is missing,
- * start the service directly; otherwise launch the AndroidX
- * [ActivityResultContracts.RequestMultiplePermissions] request for that exact set.
+ * The authoritative gate is [PermissionGate.hasAllRequiredPermissions] backed by live
+ * [ContextCompat.checkSelfPermission] calls. The OS request-result map is NEVER used to
+ * decide whether to start the service — only the gate's own re-check is trusted. This
+ * prevents a grant-map partial-result from bypassing the gate on API 34+ (where starting a
+ * `connectedDevice`/`microphone` foreground service without the grants crashes the process).
  *
- * On the result, **re-check** via [PermissionGate.hasAllRequiredPermissions] (request-before-start;
- * never start the `connectedDevice`/`microphone` foreground service without the grants — doing so
- * crashes on API 34+). If all required grants now hold, start the service; if the user denied,
- * surface a minimal retry prompt (a Toast — no feature UI in scope) and re-request on the next
- * launch. The activity holds no transport, codec, or routing state.
+ * ## refreshPermissions before setContent
+ *
+ * [IntercomViewModel.refreshPermissions] is called with the live gate snapshot BEFORE
+ * [setContent] so that [IntercomUiState.onboarding] is already correct on the first frame,
+ * avoiding a Loading → Needed flash when all permissions are already granted.
+ *
+ * ## ViewModel seams
+ *
+ * [IntercomViewModel] is injected with two Activity-backed seams:
+ * - [IntercomViewModel.ServiceCommander] — sends start/stop/PTT Intents to [MeshForegroundService].
+ * - [IntercomViewModel.PermissionsView] — reads the gate, launches the OS request, opens Settings.
+ *
+ * The activity holds no mesh, transport, or codec state.
  */
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
 
     /**
-     * Fail-closed permission gate backed by [ContextCompat.checkSelfPermission] and the running
-     * OS API level. Re-read on each entry point so a later revocation is reflected (crash-safe:
-     * the service is never started without a live re-check).
+     * Fail-closed permission gate. Re-read on every access (computed property backed by live
+     * [ContextCompat.checkSelfPermission]) so revocations are reflected without state drift.
      */
     private val permissionGate: PermissionGate
         get() = PermissionGate(
@@ -42,48 +55,50 @@ class MainActivity : AppCompatActivity() {
             },
         )
 
+    private val viewModel: IntercomViewModel by viewModels {
+        intercomViewModelFactory()
+    }
+
     /**
-     * AndroidX multi-permission request launcher. On result it ignores the (partial) grant map and
-     * re-checks the authoritative [PermissionGate]: if every required grant now holds, start the
-     * service; otherwise show a minimal retry prompt.
+     * OS multi-permission request launcher. The result map is **ignored** — fail-closed:
+     * we re-read the gate. On return we push a fresh [StateMappers.PermissionSnapshot] to the
+     * ViewModel so onboarding state updates reflect the actual grant verdict.
+     *
+     * If the gate now reports all granted, the service is started.
      */
     private val permissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            if (permissionGate.hasAllRequiredPermissions()) {
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
+            // Ignore the result map — trust only the gate.
+            val gate = permissionGate
+            viewModel.refreshPermissions(gate.toSnapshot(userDeniedThisRound = true))
+            if (gate.hasAllRequiredPermissions()) {
                 startMeshService()
-            } else {
-                Toast.makeText(
-                    this,
-                    PERMISSIONS_REQUIRED_MESSAGE,
-                    Toast.LENGTH_LONG,
-                ).show()
             }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-        requestPermissionsThenStart()
-    }
 
-    /**
-     * Request exactly the [PermissionGate]-reported missing permissions, then start the service.
-     * If none are missing, start directly (still gated by the gate, not an assumption).
-     */
-    private fun requestPermissionsThenStart() {
-        val missing = permissionGate.missingPermissions()
-        if (missing.isEmpty()) {
+        // Push the initial permission snapshot BEFORE setContent to avoid an onboarding flicker
+        // on devices where all permissions are already granted (carry-forward from PLAN §4 I3).
+        val gate = permissionGate
+        viewModel.refreshPermissions(gate.toSnapshot())
+
+        setContent { IntercomApp(viewModel = viewModel) }
+
+        // Start the service now if everything is already granted; otherwise request.
+        if (gate.hasAllRequiredPermissions()) {
             startMeshService()
         } else {
-            permissionLauncher.launch(missing.toTypedArray())
+            val missing = gate.missingPermissions()
+            if (missing.isNotEmpty()) {
+                permissionLauncher.launch(missing.toTypedArray())
+            }
         }
     }
 
-    /**
-     * Start the mesh foreground service. Pre-condition: all required grants hold (callers re-check
-     * via the gate first) — required because starting a `connectedDevice`/`microphone` foreground
-     * service without its grants crashes on API 34+.
-     */
+    // ── Service Intents ───────────────────────────────────────────────────────
+
     private fun startMeshService() {
         ContextCompat.startForegroundService(
             this,
@@ -91,12 +106,138 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private companion object {
-        /**
-         * Minimal denial retry prompt (no feature UI in scope per T15). Shown when the user
-         * denied a required grant; the request re-runs on the next launch.
-         */
-        const val PERMISSIONS_REQUIRED_MESSAGE =
-            "Bluetooth and microphone permissions are required to run the mesh intercom."
+    private fun stopMeshService() {
+        startService(
+            Intent(this, MeshForegroundService::class.java).apply {
+                action = MeshForegroundService.ACTION_STOP
+            },
+        )
+    }
+
+    private fun sendPttDown() {
+        startService(
+            Intent(this, MeshForegroundService::class.java).apply {
+                action = MeshForegroundService.ACTION_PTT_DOWN
+            },
+        )
+    }
+
+    private fun sendPttUp() {
+        startService(
+            Intent(this, MeshForegroundService::class.java).apply {
+                action = MeshForegroundService.ACTION_PTT_UP
+            },
+        )
+    }
+
+    // ── ViewModel factory ─────────────────────────────────────────────────────
+
+    /**
+     * Build the [IntercomViewModel] with Activity-backed [IntercomViewModel.ServiceCommander]
+     * and [IntercomViewModel.PermissionsView] seams. Called from the [viewModels] factory
+     * lambda before [onCreate] proceeds.
+     */
+    private fun intercomViewModelFactory(): ViewModelProvider.Factory =
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
+                IntercomViewModel(
+                    commander = object : IntercomViewModel.ServiceCommander {
+                        override fun start() = startMeshService()
+                        override fun stop() = stopMeshService()
+                        override fun pttDown() = sendPttDown()
+                        override fun pttUp() = sendPttUp()
+                    },
+                    permissions = object : IntercomViewModel.PermissionsView {
+                        override fun isAudioGranted(): Boolean =
+                            permissionGate.hasAudioPermission()
+
+                        override fun requestMissing() {
+                            val missing = permissionGate.missingPermissions()
+                            if (missing.isNotEmpty()) {
+                                permissionLauncher.launch(missing.toTypedArray())
+                            }
+                        }
+
+                        override fun openAppSettings() {
+                            startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", packageName, null)
+                                },
+                            )
+                        }
+
+                        override fun label(permission: String): PermissionRowUiState =
+                            permissionLabel(permission)
+                    },
+                ) as T
+        }
+
+    // ── Permission helpers ────────────────────────────────────────────────────
+
+    /**
+     * Build a [StateMappers.PermissionSnapshot] from the current gate state. The
+     * [userDeniedThisRound] flag is set when called from the request-result callback to
+     * differentiate [OnboardingUiState.Denied] from [OnboardingUiState.Needed].
+     *
+     * `permanentlyDenied` is determined by `shouldShowRequestPermissionRationale`: if a
+     * required permission is still missing AND rationale should NOT be shown, the user has
+     * chosen "Don't ask again".
+     */
+    private fun PermissionGate.toSnapshot(userDeniedThisRound: Boolean = false): StateMappers.PermissionSnapshot {
+        val missing = missingPermissions()
+        val allGranted = hasAllRequiredPermissions()
+        val permanentlyDenied = !allGranted && missing.any { perm ->
+            !shouldShowRequestPermissionRationale(perm)
+        }
+        return StateMappers.PermissionSnapshot(
+            missing = missing,
+            allGranted = allGranted,
+            userDenied = userDeniedThisRound && missing.isNotEmpty(),
+            permanentlyDenied = permanentlyDenied,
+        )
+    }
+
+    /**
+     * Map a raw Android permission constant to its display row (label, rationale, a11y string).
+     * Used by [IntercomViewModel.PermissionsView.label] so the ViewModel stays Android-free.
+     */
+    private fun permissionLabel(permission: String): PermissionRowUiState = when {
+        permission.contains("BLUETOOTH_SCAN", ignoreCase = true) -> PermissionRowUiState(
+            permission = permission,
+            label = "Bluetooth scan",
+            rationale = "Required to find nearby riders",
+            contentDescription = "Bluetooth scan permission, required to find nearby riders",
+        )
+        permission.contains("BLUETOOTH_CONNECT", ignoreCase = true) -> PermissionRowUiState(
+            permission = permission,
+            label = "Bluetooth connect",
+            rationale = "Required to link with other devices",
+            contentDescription = "Bluetooth connect permission, required to link with other devices",
+        )
+        permission.contains("BLUETOOTH_ADVERTISE", ignoreCase = true) -> PermissionRowUiState(
+            permission = permission,
+            label = "Bluetooth advertise",
+            rationale = "Required to make this device discoverable",
+            contentDescription = "Bluetooth advertise permission, required to make this device discoverable",
+        )
+        permission.contains("RECORD_AUDIO", ignoreCase = true) -> PermissionRowUiState(
+            permission = permission,
+            label = "Microphone",
+            rationale = "Required to transmit voice over the mesh",
+            contentDescription = "Microphone permission, required to transmit voice over the mesh",
+        )
+        permission.contains("LOCATION", ignoreCase = true) -> PermissionRowUiState(
+            permission = permission,
+            label = "Location",
+            rationale = "Required for Bluetooth scanning on this Android version",
+            contentDescription = "Location permission, required for Bluetooth scanning on this Android version",
+        )
+        else -> PermissionRowUiState(
+            permission = permission,
+            label = permission.substringAfterLast('.'),
+            rationale = "Required for the mesh intercom",
+            contentDescription = "${permission.substringAfterLast('.')} permission, required for the mesh intercom",
+        )
     }
 }
