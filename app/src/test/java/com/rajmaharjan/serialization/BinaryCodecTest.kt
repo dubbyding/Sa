@@ -349,4 +349,168 @@ class BinaryCodecTest {
         // packetId is in the signed region; size grew by 8 vs the pre-packetId layout
         assertEquals(8 + 8 + 4 + 8 + 2 + 3, baseBytes.size)
     }
+
+    // =====================================================================
+    // Hardening: negative-path tests (Task 6)
+    // =====================================================================
+
+    /**
+     * A crafted AUDIO frame where the payload occupies all remaining bytes, leaving
+     * no room for the 2-byte signature-length prefix. The decoder must throw
+     * SerializationException rather than BufferUnderflowException or IndexOutOfBoundsException.
+     *
+     * Frame layout used:
+     *   tag(1) + sourceId(8) + destId(8) + channelId(4) + packetId(8) + ttl(1)
+     *   + payloadLen(2) + payload(N)   [intentionally NO signature len/bytes]
+     */
+    @Test
+    fun `decode audio truncated at signature length prefix throws`() {
+        val payloadBytes = byteArrayOf(0x11, 0x22, 0x33)
+        // Build a valid frame and then strip the trailing signatureLen(2) + signature bytes.
+        val full = BinaryCodec.encode(
+            AudioPacket(1L, 2L, 3, 42L, payloadBytes, byteArrayOf(0xAA.toByte()), ttl = 5),
+        )
+        // After encode the full wire frame is:
+        //   tag(1)+sourceId(8)+destId(8)+channelId(4)+packetId(8)+ttl(1)+payloadLen(2)+payload(3)
+        //   +signatureLen(2)+sig(1) = 38 bytes.
+        // Strip everything from the signatureLen prefix onward — keep only up through payload.
+        val truncated = full.copyOf(1 + 8 + 8 + 4 + 8 + 1 + 2 + payloadBytes.size)
+        assertThrows(SerializationException::class.java) {
+            BinaryCodec.decode(truncated)
+        }
+    }
+
+    /** encode(AudioPacket) with payload > MAX_BLOB_LENGTH must throw SerializationException. */
+    @Test
+    fun `encode audio with oversized payload throws`() {
+        // Construct the oversize array reference without actually allocating 65536+ bytes
+        // — use a mock-like trick: override size via reflection is complex on ByteArray,
+        // so we construct a minimal wrapper. Simplest: build a ByteArray of exactly
+        // MAX_BLOB_LENGTH+1 bytes (65536 bytes — acceptable in a unit test).
+        val oversizePayload = ByteArray(BinaryCodec.MAX_BLOB_LENGTH + 1)
+        assertThrows(SerializationException::class.java) {
+            BinaryCodec.encode(
+                AudioPacket(1L, 2L, 3, 50L, oversizePayload, byteArrayOf(), ttl = 1),
+            )
+        }
+    }
+
+    /** encode(PairingPacket) with publicKey > MAX_BLOB_LENGTH must throw SerializationException. */
+    @Test
+    fun `encode pairing with oversized publicKey throws`() {
+        val oversizeKey = ByteArray(BinaryCodec.MAX_BLOB_LENGTH + 1)
+        assertThrows(SerializationException::class.java) {
+            BinaryCodec.encode(PairingPacket(deviceId = 1L, publicKey = oversizeKey))
+        }
+    }
+
+    /** encode(RoutingAnnouncement) with neighbours.size > MAX_NEIGHBOURS must throw SerializationException. */
+    @Test
+    fun `encode routing with too many neighbours throws`() {
+        // Build a list of MAX_NEIGHBOURS+1 entries. We don't need real data — the check
+        // fires before any buffer allocation.
+        val tooMany = (0..BinaryCodec.MAX_NEIGHBOURS).map { Neighbour(it.toLong(), it) }
+        // RoutingAnnouncement.of derives neighbourCount from the list, so this won't fail
+        // in the constructor. The encode guard should reject it.
+        val msg = RoutingAnnouncement.of(senderId = 1L, sequenceNumber = 0, neighbours = tooMany)
+        assertThrows(SerializationException::class.java) {
+            BinaryCodec.encode(msg)
+        }
+    }
+
+    /**
+     * A forged ROUTING frame declaring count=0xFFFF neighbours but carrying zero
+     * neighbour bytes must throw SerializationException — not OOM. This verifies
+     * the byte-budget check fires before any ArrayList preallocation can matter.
+     */
+    @Test
+    fun `decode routing forged count no body throws not OOM`() {
+        val bytes = byteArrayOf(
+            BinaryCodec.TAG_ROUTING,
+            0, 0, 0, 0, 0, 0, 0, 1, // senderId
+            0, 0, 0, 0,              // sequenceNumber
+            0xFF.toByte(), 0xFF.toByte(), // declared 65535 neighbours, but no body follows
+        )
+        assertThrows(SerializationException::class.java) {
+            BinaryCodec.decode(bytes)
+        }
+    }
+
+    // =====================================================================
+    // Hardening: golden-vector test for canonicalBytes (Task 6)
+    // =====================================================================
+
+    /**
+     * Known-answer test for [BinaryCodec.canonicalBytes].
+     *
+     * Hand-computed expected bytes (all big-endian):
+     *
+     * Field         | Value (hex)               | Bytes
+     * sourceId      | 0x0102030405060708         | 01 02 03 04 05 06 07 08
+     * destinationId | 0x090A0B0C0D0E0F10         | 09 0A 0B 0C 0D 0E 0F 10
+     * channelId     | 0x11121314                 | 11 12 13 14
+     * packetId      | 0x1516171819202122         | 15 16 17 18 19 20 21 22
+     * payloadLen    | 3                          | 00 03
+     * payload       | [0xAA, 0xBB, 0xCC]         | AA BB CC
+     *
+     * Total: 8+8+4+8+2+3 = 33 bytes.
+     * ttl and signature are excluded (relay path; AC-19).
+     */
+    @Test
+    fun `canonicalBytes golden vector matches hand computed bytes`() {
+        val packet = AudioPacket(
+            sourceId      = 0x0102030405060708L,
+            destinationId = 0x090A0B0C0D0E0F10L,
+            channelId     = 0x11121314,
+            packetId      = 0x1516171819202122L,
+            payload       = byteArrayOf(0xAA.toByte(), 0xBB.toByte(), 0xCC.toByte()),
+            signature     = byteArrayOf(0xDE.toByte(), 0xAD.toByte()), // excluded from canonical bytes
+            ttl           = 7, // excluded from canonical bytes
+        )
+
+        val expected = byteArrayOf(
+            // sourceId (8 bytes BE)
+            0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+            // destinationId (8 bytes BE)
+            0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10,
+            // channelId (4 bytes BE)
+            0x11, 0x12, 0x13, 0x14,
+            // packetId (8 bytes BE)
+            0x15, 0x16, 0x17, 0x18, 0x19, 0x20, 0x21, 0x22,
+            // payloadLen (2 bytes BE)
+            0x00, 0x03,
+            // payload
+            0xAA.toByte(), 0xBB.toByte(), 0xCC.toByte(),
+        )
+
+        assertArrayEquals(expected, BinaryCodec.canonicalBytes(packet))
+    }
+
+    // =====================================================================
+    // Hardening: relay array-share contract (Task 6)
+    // =====================================================================
+
+    /**
+     * Verifies that [AudioPacket.copy] with a changed [AudioPacket.ttl] shares the
+     * same [AudioPacket.payload] and [AudioPacket.signature] array *references* —
+     * not copies. The relay path relies on this so it can pass the signature through
+     * unchanged without re-allocating (read-only ByteArray contract; AC-19).
+     *
+     * If a future refactor introduces defensive copies in the copy constructor or
+     * adds a secondary constructor that clones arrays, this test will fail loudly.
+     */
+    @Test
+    fun `relay copy shares payload and signature references`() {
+        val payload   = byteArrayOf(1, 2, 3, 4)
+        val signature = byteArrayOf(9, 8, 7)
+        val original  = AudioPacket(10L, 20L, 5, 300L, payload, signature, ttl = 8)
+
+        val relayed = original.copy(ttl = original.ttl - 1)
+
+        // Referential identity — not just content equality.
+        assertTrue("relay must share payload reference", original.payload === relayed.payload)
+        assertTrue("relay must share signature reference", original.signature === relayed.signature)
+        // Sanity: ttl was actually decremented.
+        assertEquals(7, relayed.ttl)
+    }
 }
