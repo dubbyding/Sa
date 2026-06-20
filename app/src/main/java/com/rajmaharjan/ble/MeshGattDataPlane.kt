@@ -14,7 +14,6 @@ import android.os.Build
 import android.util.Log
 import com.rajmaharjan.MeshNode
 import com.rajmaharjan.serialization.DeviceId
-import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -124,14 +123,18 @@ class MeshGattDataPlane(
     private val payloadBudgets = ConcurrentHashMap<BluetoothGatt, Int>()
 
     /**
-     * Set of remote clients that have written CCCD 0x0001 (notifications enabled) for the
-     * mesh-frame characteristic. Only these devices receive server→client notifications via
-     * [notifyCharacteristicChanged]. Updated on [onDescriptorWriteRequest] (CCCD write) and
-     * cleared on [stop]. Thread-safe: backed by a synchronized set because [serverCallback]
-     * binder threads write into it while [link]/[stop] may read/clear from caller threads.
+     * Map of [DeviceId] → [BluetoothDevice] for remote clients that have written CCCD 0x0001
+     * (notifications enabled) for the mesh-frame characteristic. Only these devices receive
+     * server→client notifications via [notifyCharacteristicChanged]. Updated on
+     * [onDescriptorWriteRequest] (CCCD write) and cleared on [stop].
+     *
+     * Keyed by [DeviceId] (a stable Long) rather than [BluetoothDevice] so the outbound
+     * [link] can look up by `nextHop` (a [DeviceId]) directly — avoiding the previous bug
+     * where `nextHop.toString()` (decimal) was compared against a MAC-address string and
+     * always returned null. Thread-safe: [ConcurrentHashMap] because [serverCallback] binder
+     * threads write into it while [link]/[stop] may read/clear from caller threads.
      */
-    private val notifySubscribers: MutableSet<BluetoothDevice> =
-        Collections.synchronizedSet(LinkedHashSet())
+    private val notifySubscriberMap = ConcurrentHashMap<DeviceId, BluetoothDevice>()
 
     /**
      * Inbound reassembler for writes arriving at the **server** (clients → us). Keyed by the
@@ -215,8 +218,8 @@ class MeshGattDataPlane(
         meshCharacteristic = null
         // Fix 3: clear all per-handle budgets on stop so nothing leaks across lifecycle.
         payloadBudgets.clear()
-        // Clear the notify subscriber set so stale device references don't outlive the server.
-        notifySubscribers.clear()
+        // Clear the notify subscriber map so stale device references don't outlive the server.
+        notifySubscriberMap.clear()
         // Drop any in-flight partial reassemblies so nothing leaks across stop/start
         // (observably emits CLEARED drops via the shared onDrop sink).
         serverReassembler.clear()
@@ -265,26 +268,32 @@ class MeshGattDataPlane(
      */
     val link: MeshNode.PacketLink = MeshNode.PacketLink { nextHop, frame ->
         // Client path: this node as GATT client writing to the peer's server characteristic.
+        // The two paths (client-write vs server-notify) are mutually exclusive based on whether
+        // a client handle exists — if gatt != null we MUST NOT fall through to the server path
+        // even when service discovery is still pending (characteristic == null).
         val gatt = gattLookup(nextHop)
         if (gatt != null) {
             val characteristic = gatt
                 .getService(MESH_SERVICE_UUID)
                 ?.getCharacteristic(MESH_FRAME_CHARACTERISTIC_UUID)
-            if (characteristic != null) {
-                val budget = payloadBudgets[gatt] ?: defaultPayload
-                for (fragment in GattFrameFramer.fragment(frame, budget)) {
-                    writeFragment(gatt, characteristic, fragment)
-                }
-                return@PacketLink // delivered via client write; no additional server notify needed
+            if (characteristic == null) {
+                // Service discovery pending or failed — abort rather than falling through to the
+                // server-notify path, which is wrong when a client handle already exists.
+                Log.w(TAG, "client handle exists for $nextHop but characteristic not found — aborting send")
+                return@PacketLink
             }
+            val budget = payloadBudgets[gatt] ?: defaultPayload
+            for (fragment in GattFrameFramer.fragment(frame, budget)) {
+                writeFragment(gatt, characteristic, fragment)
+            }
+            return@PacketLink // delivered via client write; no additional server notify needed
         }
         // Server path: this node as GATT server notifying subscribed clients.
         // Used when the peer connected TO US and enabled CCCD, but we have no outbound client
         // handle for the nextHop (e.g. only the server-side connection exists for this peer).
-        // Find the specific subscriber matching nextHop so we don't broadcast to all peers.
-        val targetDevice = synchronized(notifySubscribers) {
-            notifySubscribers.firstOrNull { it.address == nextHop.toString() }
-        }
+        // Look up by DeviceId directly — avoids the previous bug where nextHop.toString()
+        // produced a decimal string (e.g. "161") that could never match a MAC-address string.
+        val targetDevice = notifySubscriberMap[nextHop]
         if (targetDevice == null) {
             Log.w(TAG, "notifyFragment: no subscriber found for nextHop=$nextHop — not broadcasting")
             return@PacketLink
@@ -325,7 +334,7 @@ class MeshGattDataPlane(
      *
      * Platform note: [BluetoothGattServer.notifyCharacteristicChanged] is the standard
      * mechanism for server→client pushes on NOTIFY characteristics; it requires the client
-     * to have written CCCD 0x0001 first (tracked in [notifySubscribers]).
+     * to have written CCCD 0x0001 first (tracked in [notifySubscriberMap]).
      */
     @Suppress("DEPRECATION")
     private fun notifyFragment(device: BluetoothDevice, fragment: ByteArray) {
@@ -395,9 +404,10 @@ class MeshGattDataPlane(
          * This handler:
          * 1. Always ACKs the descriptor write with GATT_SUCCESS (non-blocking — no work done
          *    on the binder thread beyond flag setting and the response call).
-         * 2. Adds the device to [notifySubscribers] when it writes 0x0001 (notifications
-         *    enabled) and removes it when it writes 0x0000 (notifications disabled), so
-         *    [notifyFragment] / [notifyCharacteristicChanged] only pushes to subscribed clients.
+         * 2. Stores the device in [notifySubscriberMap] (keyed by resolved [DeviceId]) when it
+         *    writes 0x0001 (notifications enabled) and removes it when it writes 0x0000
+         *    (disabled), so [notifyFragment] / [notifyCharacteristicChanged] only pushes to
+         *    subscribed clients.
          */
         override fun onDescriptorWriteRequest(
             device: BluetoothDevice,
@@ -426,9 +436,29 @@ class MeshGattDataPlane(
                 value[0] == 0x01.toByte() &&
                 value[1] == 0x00.toByte()
             if (enabled) {
-                notifySubscribers.add(device)
+                // Resolve BLE address → DeviceId so the outbound link can look up by nextHop
+                // (a DeviceId) directly. If the peer is not yet known (resolver returns null),
+                // we drop the subscription rather than storing with a guessed id — fail-closed
+                // is safer than mis-routing a notification to the wrong peer. The subscriber
+                // will re-enable CCCD once the resolver has the mapping (after discovery).
+                val deviceId = resolveSender(device)
+                if (deviceId == null) {
+                    Log.w(TAG, "onDescriptorWriteRequest: cannot resolve DeviceId for ${device.address} — skipping subscriber registration")
+                } else {
+                    notifySubscriberMap[deviceId] = device
+                }
             } else {
-                notifySubscribers.remove(device)
+                // On unsubscribe, remove by resolving to DeviceId; if unresolvable, attempt
+                // removal by value scan (defensive cleanup) but log for observability.
+                val deviceId = resolveSender(device)
+                if (deviceId != null) {
+                    notifySubscriberMap.remove(deviceId)
+                } else {
+                    // Defensive: scan and remove by BluetoothDevice reference in case the
+                    // resolver no longer has the mapping at unsubscribe time.
+                    notifySubscriberMap.values.removeIf { it.address == device.address }
+                    Log.w(TAG, "onDescriptorWriteRequest: cannot resolve DeviceId for ${device.address} on unsubscribe — removed by address scan")
+                }
             }
         }
     }
