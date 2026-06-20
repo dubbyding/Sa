@@ -291,6 +291,15 @@ class AndroidBleTransport(
      */
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            // A non-success status (e.g. GATT_ERROR / 133) can arrive with newState=CONNECTED;
+            // treating it as a real connection is the CRIT bug. Route any failure to the
+            // disconnect/cleanup path so the upper layers can back off rather than churn.
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                gatt.onGattDisconnected(g.device.address)
+                resolver.resolve(g.device.address)?.let { gattConnections.remove(it) }
+                runCatching { g.close() }
+                return
+            }
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> gatt.onGattConnected(g.device.address)
                 BluetoothProfile.STATE_DISCONNECTED -> {
