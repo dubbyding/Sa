@@ -2,6 +2,7 @@ package com.rajmaharjan.security
 
 import com.rajmaharjan.serialization.DeviceId
 import java.security.Signature
+import java.security.SignatureException
 
 /**
  * Signs and verifies the canonical bytes of audio packets (T3, AC-17/AC-18/AC-19).
@@ -16,6 +17,17 @@ import java.security.Signature
  *   pass the signature through unmodified, so verification of a relayed packet still
  *   succeeds against the originator's key over the (ttl-free) canonical bytes (AC-19).
  *
+ * ## sourceId authenticity
+ *
+ * The `sourceId` carried in a packet is **not** cryptographically bound by the signature
+ * itself: [verify] looks up the key for the claimed `sourceId` and verifies the signature
+ * over the canonical bytes, but nothing prevents a packet from claiming a false `sourceId`
+ * if the attacker can supply a matching key for that id. Authenticity therefore rests
+ * entirely on the **install gate** in [PeerKeyStore]: a public key is only accepted for a
+ * given `deviceId` when the BLE bond check (threaded in from the wiring layer, AC-28/AC-29)
+ * returns `true` at write time. Key rotation transfers signing authority to the new key;
+ * the pairing sink (observability) logs each rotation event.
+ *
  * ## verify never throws
  *
  * [verify] returns `false` — never an exception — for every failure mode:
@@ -23,6 +35,13 @@ import java.security.Signature
  * - no public key is installed for `sourceId` (unknown peer),
  * - empty / malformed / garbage signature bytes,
  * - any underlying JCA failure.
+ *
+ * Expected failure modes ([SignatureException], [IllegalArgumentException]) are silently
+ * mapped to `false`. Unexpected failures — e.g. a provider outage or a key type mismatch
+ * ([java.security.InvalidKeyException]) — are also mapped to `false` but additionally
+ * reported via the injected [onUnexpected] hook so they are distinguishable from a normal
+ * bad-signature rejection. The default hook is a no-op, so existing callers compile without
+ * change.
  *
  * This lets the inbound pipeline simply *drop* a packet on `false` (AC-18) without
  * exception handling at the call site.
@@ -35,10 +54,16 @@ import java.security.Signature
  *
  * No method logs or echoes key material, signatures, or canonical bytes. The private key
  * is reached only through the package-internal [KeyManager.signingKey].
+ *
+ * @param onUnexpected Observability hook invoked (with the raw [Throwable] — no key
+ *   material) when [verify] catches an exception that is neither [SignatureException] nor
+ *   [IllegalArgumentException]. The default is a no-op. Callers may wire this to logging
+ *   or metrics to distinguish a crypto-provider outage from an ordinary bad signature.
  */
 class PacketSigner(
     private val keyManager: KeyManager,
     private val peerKeyStore: PeerKeyStore,
+    private val onUnexpected: (Throwable) -> Unit = {},
 ) {
 
     /**
@@ -60,6 +85,11 @@ class PacketSigner(
      * Verifies [signature] over [canonicalBytes] using the public key stored for
      * [sourceId] (the packet originator). Returns `false` — never throws — on a bad/missing
      * signature, an unknown peer, or malformed signature bytes.
+     *
+     * Expected JCA failures ([SignatureException], [IllegalArgumentException]) are silently
+     * mapped to `false`. Any other exception is also mapped to `false` but triggers the
+     * [onUnexpected] hook so a crypto-provider outage is not indistinguishable from a normal
+     * bad-signature rejection.
      */
     fun verify(sourceId: DeviceId, canonicalBytes: ByteArray, signature: ByteArray): Boolean {
         if (signature.isEmpty()) return false
@@ -69,8 +99,17 @@ class PacketSigner(
             verifier.initVerify(publicKey)
             verifier.update(canonicalBytes)
             verifier.verify(signature)
-        } catch (_: Exception) {
-            // Malformed signature encoding or any JCA failure → reject, never throw.
+        } catch (_: SignatureException) {
+            // Malformed signature encoding or signature mismatch → reject silently.
+            false
+        } catch (_: IllegalArgumentException) {
+            // Some JCA providers surface empty/bad signature bytes as IllegalArgumentException.
+            false
+        } catch (t: Exception) {
+            // Unexpected provider/JCA failure (e.g. InvalidKeyException, provider outage) —
+            // still reject, but surface via the hook so it is not silently swallowed.
+            // IMPORTANT: never pass key material or signature bytes to the hook.
+            onUnexpected(t)
             false
         }
     }
