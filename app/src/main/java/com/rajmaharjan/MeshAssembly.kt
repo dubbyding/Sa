@@ -189,8 +189,9 @@ class MeshAssembly(
     private var eventSubscription: ConnectionEventSource.Subscription? = null
     private val pumpJobs = mutableListOf<Job>()
 
-    /** `true` between [start] and [stop]; guards idempotency. */
-    private var started = false
+    /** `true` between [start] and [stop]; guards idempotency. `@Volatile` so the pump threads
+     *  on [Dispatchers.Default] see the write from [stop] without a memory-barrier delay. */
+    @Volatile private var started = false
 
     /**
      * Assemble + start the mesh: create the local identity, build the object graph, install
@@ -332,6 +333,10 @@ class MeshAssembly(
         // even when capture is not active (audio grant absent or dropout).
         pumpJobs += scope.launch {
             while (isActive) {
+                // Guard: stop() sets started = false before cancelling pump jobs. An iteration
+                // already past the while-check short-circuits here so no collaborator call
+                // races with teardown.
+                if (!started) return@launch
                 if (permissions.hasAudioPermission()) {
                     node.captureAndSend(
                         destinationId = MeshNode.BROADCAST_DEVICE_ID, // flood to all connected peers
@@ -347,6 +352,8 @@ class MeshAssembly(
         // Announcement pump.
         pumpJobs += scope.launch {
             while (isActive) {
+                // Guard: short-circuit if stop() has already flipped started to false.
+                if (!started) return@launch
                 node.announce(registry.connectedPeers())
                 delay(announcePeriodMillis)
             }
@@ -354,6 +361,8 @@ class MeshAssembly(
         // Route-expiry + reconnect maintenance pump.
         pumpJobs += scope.launch {
             while (isActive) {
+                // Guard: short-circuit if stop() has already flipped started to false.
+                if (!started) return@launch
                 for (expired in engine.pruneExpiredRoutes()) {
                     engine.removeRoutesVia(expired)
                 }
@@ -364,23 +373,37 @@ class MeshAssembly(
     }
 
     /**
-     * Tear everything down (AC-34, clean teardown): join the pump jobs (ensuring no frames
-     * are in-flight after return), cancel the event subscription, stop the transport, close
-     * the GATT server, stop/close capture and playback, and destroy the key material.
-     * Idempotent — safe to call when never started or twice. Nothing outlives the service.
+     * Tear everything down (AC-34, clean teardown): cancel the pump jobs, cancel the event
+     * subscription, stop the transport, close the GATT server, stop/close capture and
+     * playback, and destroy the key material. Idempotent — safe to call when never started
+     * or twice. Nothing outlives the service.
+     *
+     * ## Cancel-then-guard teardown (NOT join)
+     *
+     * [stop] uses **cancel-then-guard**, not cancelAndJoin:
+     * 1. `started` is flipped to `false` first. Each pump loop body checks `if (!started)
+     *    return@launch` at its very first line, so an iteration already past the
+     *    `while (isActive)` check short-circuits before touching any collaborator.
+     * 2. `pumpJobs.forEach { it.cancel() }` marks jobs as Cancelling and clears any
+     *    pending delay from the dispatcher.
+     *
+     * `runBlocking { cancelAndJoin }` is intentionally NOT used: it deadlocks against a
+     * [kotlinx.coroutines.test.StandardTestDispatcher] (the runBlocking event loop cannot
+     * drive the virtual-time scheduler — both block each other).
+     *
+     * A pump call that has passed the guard but not yet completed when [stop] returns is
+     * safe: [MeshDataPlane.stop] and [MeshTransport.stop] are idempotent / no-op after
+     * teardown, so a late `link.send` or `transport.connect` resolves harmlessly.
+     * (Verified: [MeshGattDataPlane.stop] closes the server and sets internal state to
+     * no-op; subsequent send calls on the closed characteristic are dropped by the OS.)
      */
     fun stop() {
         if (!started) return
         started = false
 
         // Cancel each pump: marks each job as Cancelling and removes any pending delay from
-        // the dispatcher. The jobs will complete at the dispatcher's next opportunity; in
-        // production the service's meshScope.cancel() in onDestroy() ensures no work outlives
-        // the service. runBlocking { cancelAndJoin } is intentionally NOT used here because
-        // it deadlocks against a StandardTestDispatcher (the runBlocking event loop cannot
-        // drive the virtual-time scheduler — both block each other). cancel() gives the
-        // correct observable behaviour in both production and tests: no pump work executes
-        // after stop() returns.
+        // the dispatcher. The started-false guard in each pump body is the primary protection
+        // against a call racing with teardown; cancel() ensures the loop exits promptly.
         pumpJobs.forEach { it.cancel() }
         pumpJobs.clear()
         eventSubscription?.cancel()
