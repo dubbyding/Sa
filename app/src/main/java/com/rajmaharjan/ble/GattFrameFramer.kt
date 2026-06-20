@@ -327,7 +327,7 @@ object GattFrameFramer {
             if (assembly.slots[idx] == null) assembly.filled++
             assembly.slots[idx] = fragment.copyOfRange(HEADER_SIZE, fragment.size)
             assembly.totalBytes = projectedTotal
-            assembly.updatedAtMillis = now // refresh TTL / LRU recency on every accepted slot
+            assembly.updatedAtMillis = now // refresh LRU recency on every accepted slot (TTL anchored to createdAtMillis, not here)
 
             if (assembly.filled < assembly.count) return null // still incomplete
 

@@ -281,8 +281,16 @@ class MeshGattDataPlane(
         // Server path: this node as GATT server notifying subscribed clients.
         // Used when the peer connected TO US and enabled CCCD, but we have no outbound client
         // handle for the nextHop (e.g. only the server-side connection exists for this peer).
+        // Find the specific subscriber matching nextHop so we don't broadcast to all peers.
+        val targetDevice = synchronized(notifySubscribers) {
+            notifySubscribers.firstOrNull { it.address == nextHop.toString() }
+        }
+        if (targetDevice == null) {
+            Log.w(TAG, "notifyFragment: no subscriber found for nextHop=$nextHop — not broadcasting")
+            return@PacketLink
+        }
         for (fragment in GattFrameFramer.fragment(frame, defaultPayload)) {
-            notifyFragment(fragment)
+            notifyFragment(targetDevice, fragment)
         }
     }
 
@@ -310,34 +318,28 @@ class MeshGattDataPlane(
     }
 
     /**
-     * Push a server-originated fragment to all subscribed clients via NOTIFY.
+     * Push a server-originated fragment to a specific subscribed client via NOTIFY.
      * Called from the server→client outbound path when it is this node acting as a GATT
-     * server (the peer opened a subscription via CCCD). Each subscribed [BluetoothDevice]
-     * receives an independent [BluetoothGattServer.notifyCharacteristicChanged] call.
-     * No-ops when there are no subscribers or the server is stopped.
+     * server (the peer opened a subscription via CCCD). Only [device] receives the
+     * notification — never broadcasts to all subscribers.
      *
      * Platform note: [BluetoothGattServer.notifyCharacteristicChanged] is the standard
      * mechanism for server→client pushes on NOTIFY characteristics; it requires the client
      * to have written CCCD 0x0001 first (tracked in [notifySubscribers]).
      */
     @Suppress("DEPRECATION")
-    private fun notifyFragment(fragment: ByteArray) {
+    private fun notifyFragment(device: BluetoothDevice, fragment: ByteArray) {
         val s = server ?: return
         val characteristic = meshCharacteristic ?: return
-        // Snapshot the subscriber set to avoid ConcurrentModificationException while iterating.
-        val subscribers = synchronized(notifySubscribers) { notifySubscribers.toList() }
-        if (subscribers.isEmpty()) return
-        for (device in subscribers) {
-            val ok: Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                s.notifyCharacteristicChanged(device, characteristic, /* confirm= */ false, fragment)
-                    .let { it == BluetoothGatt.GATT_SUCCESS }
-            } else {
-                characteristic.value = fragment
-                s.notifyCharacteristicChanged(device, characteristic, /* confirm= */ false)
-            }
-            if (!ok) {
-                Log.w(TAG, "notifyCharacteristicChanged failed — fragment dropped (device=${device.address})")
-            }
+        val ok: Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            s.notifyCharacteristicChanged(device, characteristic, /* confirm= */ false, fragment)
+                .let { it == BluetoothGatt.GATT_SUCCESS }
+        } else {
+            characteristic.value = fragment
+            s.notifyCharacteristicChanged(device, characteristic, /* confirm= */ false)
+        }
+        if (!ok) {
+            Log.w(TAG, "notifyCharacteristicChanged failed — fragment dropped (device=${device.address})")
         }
     }
 
@@ -406,13 +408,18 @@ class MeshGattDataPlane(
             offset: Int,
             value: ByteArray?,
         ) {
-            // Always ACK the CCCD write; a missing response causes client-side write timeout.
+            // Only ACK CCCD writes for the mesh-frame characteristic; unknown descriptors get
+            // GATT_REQUEST_NOT_SUPPORTED (mirrors the Fix 4 check in onCharacteristicWriteRequest).
+            val knownDescriptor = descriptor.uuid == CCCD_UUID &&
+                descriptor.characteristic?.uuid == MESH_FRAME_CHARACTERISTIC_UUID
             if (responseNeeded) {
+                val status = if (knownDescriptor) BluetoothGatt.GATT_SUCCESS
+                    else BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED
                 runCatching {
-                    server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, null)
+                    server?.sendResponse(device, requestId, status, offset, null)
                 }
             }
-            if (descriptor.uuid != CCCD_UUID) return
+            if (!knownDescriptor) return
             // 0x0001 = notifications enabled; 0x0000 = disabled (BT spec Vol 3, Part G, §3.3.3.3).
             val enabled = value != null &&
                 value.size >= 2 &&
