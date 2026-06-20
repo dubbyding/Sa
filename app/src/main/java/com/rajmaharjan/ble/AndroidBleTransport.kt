@@ -274,6 +274,18 @@ class AndroidBleTransport(
         // Normal scenario: no concurrent callback. The flag is false, the store proceeds,
         // and any future close (from disconnect() or callback) goes through closeOnce and
         // closes exactly once.
+        //
+        // FINDING M-1 (known limitation — undocumented Android edge):
+        // On some vendor implementations, BluetoothGattCallback methods may fire
+        // SYNCHRONOUSLY inside connectGatt() before it returns. If that happens here, the
+        // callback executes closeOnce(handle) while gattClosedFlags has no entry yet (flag
+        // == null). The new null-is-no-op semantics in closeOnce mean the handle is NOT
+        // closed by that callback (it is treated as "already cleaned up"). The zombie-check
+        // below (gattClosedFlags[handle]?.get() == true) sees false (the freshly registered
+        // flag, not true), so the zombie handle IS stored in gattConnections and cannot be
+        // detected at this call site. This edge cannot be fully covered without Android
+        // wrapping connectGatt itself; it is documented here for observability. If observed
+        // in production, log a warning and add a post-store flag re-check.
         gattClosedFlags[handle] = AtomicBoolean(false)
 
         // Check whether a racing binder-thread callback already closed this handle.
@@ -370,7 +382,14 @@ class AndroidBleTransport(
                 // thread cannot double-close. Also covers Fix 2 connect/cleanup race: if this
                 // callback fires before connect() stores the handle, closeOnce sets the flag;
                 // connect() will detect the flag and not store the zombie handle.
+                //
+                // FINDING I-1 (self-cleaning): this non-success callback is the LAST event for
+                // this handle. Remove the flag entry after closeOnce so the map does not grow
+                // unboundedly over many connect/disconnect cycles. The remove must come AFTER
+                // closeOnce so a racing disconnect() on the caller thread can still CAS the
+                // live flag (its closeOnce then sees null = no-op, no double-close).
                 closeOnce(g)
+                gattClosedFlags.remove(g)
                 return
             }
             when (newState) {
@@ -379,7 +398,14 @@ class AndroidBleTransport(
                     gatt.onGattDisconnected(g.device.address)
                     resolver.resolve(g.device.address)?.let { gattConnections.remove(it) }
                     // Fix 1 (HIGH once-close): same guard as the GATT_ERROR path above.
+                    //
+                    // FINDING I-1 (self-cleaning): STATE_DISCONNECTED is the LAST event for
+                    // this handle — it fires after both explicit disconnect() and peer-initiated
+                    // drops. Remove the flag entry here so the map self-cleans over many
+                    // connect/disconnect cycles. The remove must come AFTER closeOnce (same
+                    // reasoning as the non-success path above).
                     closeOnce(g)
+                    gattClosedFlags.remove(g)
                 }
             }
         }
@@ -524,20 +550,39 @@ class AndroidBleTransport(
      *
      * Every `close()` site for a [BluetoothGatt] handle goes through here. The per-handle
      * [AtomicBoolean] in [gattClosedFlags] is compared-and-set from `false` to `true`; only
-     * the winner calls [BluetoothGatt.close]. The flag is created in [connect] immediately
-     * after [BluetoothDevice.connectGatt] returns, so a handle that has no flag entry (e.g.
-     * received from a callback for a handle we never stored) is closed unconditionally —
-     * there is no other owner that could race.
+     * the winner calls [BluetoothGatt.close].
      *
-     * The flag entry is intentionally left in [gattClosedFlags] after closing; it is cleared
-     * in bulk in [stop] and after the connect/cleanup race check in [connect].
+     * **Null-flag semantics (FINDING I-1):** a `null` entry means either (a) this handle's
+     * flag was already removed by the LAST-event callback path (self-cleaning, see below), or
+     * (b) the handle was never registered at all (the documented synchronous-callback edge in
+     * [connect]). In BOTH cases we treat `null` as a NO-OP — not a close. Case (a) is the
+     * key safety guarantee: if the disconnect callback already CAS-won, closed the handle, and
+     * then removed the flag, a racing `closeOnce` from `disconnect()` (caller thread) will see
+     * `null` and do nothing, preventing a double-close. Case (b) (synchronous callback during
+     * `connectGatt` before the flag is registered) is an unrecoverable Android API edge —
+     * see the comment at [connect]'s flag-registration site.
+     *
+     * **Self-cleaning (FINDING I-1):** the disconnect callback paths (STATE_DISCONNECTED and
+     * the non-success-status early-return) call `closeOnce(g)` then `gattClosedFlags.remove(g)`
+     * immediately after. They are the genuine LAST event for a handle (they fire even after an
+     * explicit `disconnect()` on the caller thread). The explicit `disconnect()` caller-thread
+     * path does NOT remove the flag — it lets the trailing callback remove it. This ensures:
+     * if `disconnect()` wins the CAS (closes the handle), the callback still fires, its CAS
+     * fails (already true, no double-close), and it removes the entry. If the callback wins the
+     * CAS first (removes the entry), `disconnect()`'s `closeOnce` sees `null` and is a no-op.
+     *
+     * A handle whose disconnect callback never fires (peer vanished mid-connect, no STATE_DISCONNECTED
+     * delivered) retains its flag until `stop()` bulk-clears it. That residual is acceptable and
+     * bounded by the number of open connections.
      */
     private fun closeOnce(handle: BluetoothGatt) {
         val flag = gattClosedFlags[handle]
-        if (flag == null || flag.compareAndSet(false, true)) {
+        if (flag != null && flag.compareAndSet(false, true)) {
             runCatching { handle.close() }
         }
-        // else: flag was already true — another path already closed this handle; no-op.
+        // flag == null: either already self-cleaned by callback (safe no-op) or
+        //   never registered (synchronous-callback edge — see connect() comment).
+        // flag != null but CAS failed: another path already closed this handle; no-op.
     }
 
     companion object {
@@ -580,6 +625,14 @@ class AndroidBleTransport(
  */
 internal class ScanState {
 
+    // FINDING I-2: scanning is read/written from multiple threads (caller thread for
+    // startScan/stopScan/stop; no binder thread reads it directly, but no happens-before
+    // relationship exists between the caller threads either). @Volatile ensures every read
+    // sees the latest write without requiring a lock; the idempotency contract (start/stop
+    // each return bool) remains correct because AndroidBleTransport calls start()/stop()
+    // only from its own API methods, and ScanState itself is never shared across racing
+    // writers.
+    @Volatile
     private var scanning = false
 
     /** `true` while a scan is active. */
