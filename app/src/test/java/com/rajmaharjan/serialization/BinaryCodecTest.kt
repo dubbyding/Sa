@@ -45,6 +45,7 @@ class BinaryCodecTest {
             sourceId = 10L,
             destinationId = 20L,
             channelId = 5,
+            packetId = 1001L,
             payload = byteArrayOf(1, 2, 3, 4, 5),
             signature = byteArrayOf(9, 8, 7),
             ttl = 4,
@@ -73,15 +74,15 @@ class BinaryCodecTest {
 
     @Test
     fun encode_isDeterministic_forEqualInputs() {
-        val a = AudioPacket(1L, 2L, 3, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 8)
-        val b = AudioPacket(1L, 2L, 3, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 8)
+        val a = AudioPacket(1L, 2L, 3, 100L, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 8)
+        val b = AudioPacket(1L, 2L, 3, 100L, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 8)
         assertArrayEquals(BinaryCodec.encode(a), BinaryCodec.encode(b))
     }
 
     @Test
     fun decode_dispatchesOnTypeTag() {
         assertTrue(BinaryCodec.decode(BinaryCodec.encode(RoutingAnnouncement.of(1L, 0, emptyList()))) is RoutingAnnouncement)
-        assertTrue(BinaryCodec.decode(BinaryCodec.encode(AudioPacket(1L, 2L, 3, ByteArray(0), ByteArray(0), 1))) is AudioPacket)
+        assertTrue(BinaryCodec.decode(BinaryCodec.encode(AudioPacket(1L, 2L, 3, 200L, ByteArray(0), ByteArray(0), 1))) is AudioPacket)
         assertTrue(BinaryCodec.decode(BinaryCodec.encode(AckPacket(1L, 2L, AckStatus.ACCEPTED))) is AckPacket)
         assertTrue(BinaryCodec.decode(BinaryCodec.encode(PairingPacket(1L, ByteArray(0)))) is PairingPacket)
     }
@@ -99,7 +100,7 @@ class BinaryCodecTest {
     fun canonicalBytes_independentOfTtl() {
         val payload = byteArrayOf(1, 2, 3)
         val sig = byteArrayOf(9, 8)
-        val original = AudioPacket(10L, 20L, 5, payload, sig, ttl = 8)
+        val original = AudioPacket(10L, 20L, 5, 300L, payload, sig, ttl = 8)
         val relayed = original.copy(ttl = original.ttl - 1)
         assertArrayEquals(
             BinaryCodec.canonicalBytes(original),
@@ -114,8 +115,8 @@ class BinaryCodecTest {
     @Test
     fun canonicalBytes_independentOfSignature() {
         val payload = byteArrayOf(1, 2, 3)
-        val a = AudioPacket(10L, 20L, 5, payload, byteArrayOf(9, 8), ttl = 8)
-        val b = AudioPacket(10L, 20L, 5, payload, byteArrayOf(0, 0, 0, 0), ttl = 8)
+        val a = AudioPacket(10L, 20L, 5, 400L, payload, byteArrayOf(9, 8), ttl = 8)
+        val b = AudioPacket(10L, 20L, 5, 400L, payload, byteArrayOf(0, 0, 0, 0), ttl = 8)
         assertArrayEquals(
             BinaryCodec.canonicalBytes(a),
             BinaryCodec.canonicalBytes(b),
@@ -128,7 +129,7 @@ class BinaryCodecTest {
      */
     @Test
     fun canonicalBytes_dependOnSignedFields() {
-        val base = AudioPacket(10L, 20L, 5, byteArrayOf(1, 2, 3), byteArrayOf(9), ttl = 8)
+        val base = AudioPacket(10L, 20L, 5, 500L, byteArrayOf(1, 2, 3), byteArrayOf(9), ttl = 8)
         val baseBytes = BinaryCodec.canonicalBytes(base)
         assertFalse(baseBytes.contentEquals(BinaryCodec.canonicalBytes(base.copy(sourceId = 99L))))
         assertFalse(baseBytes.contentEquals(BinaryCodec.canonicalBytes(base.copy(destinationId = 99L))))
@@ -144,9 +145,9 @@ class BinaryCodecTest {
     @Test
     fun canonicalBytes_layout_matchesSpec() {
         val payload = byteArrayOf(11, 22, 33)
-        val packet = AudioPacket(10L, 20L, 5, payload, byteArrayOf(1, 2, 3, 4), ttl = 7)
-        // sourceId(8) + destinationId(8) + channelId(4) + payloadLen(2) + payload(3)
-        val expectedSize = 8 + 8 + 4 + 2 + payload.size
+        val packet = AudioPacket(10L, 20L, 5, 600L, payload, byteArrayOf(1, 2, 3, 4), ttl = 7)
+        // sourceId(8) + destinationId(8) + channelId(4) + packetId(8) + payloadLen(2) + payload(3)
+        val expectedSize = 8 + 8 + 4 + 8 + 2 + payload.size
         assertEquals(expectedSize, BinaryCodec.canonicalBytes(packet).size)
     }
 
@@ -171,7 +172,7 @@ class BinaryCodecTest {
     @Test
     fun decode_truncatedAudioBody_throwsTyped() {
         val full = BinaryCodec.encode(
-            AudioPacket(10L, 20L, 5, byteArrayOf(1, 2, 3), byteArrayOf(9, 8), ttl = 4),
+            AudioPacket(10L, 20L, 5, 700L, byteArrayOf(1, 2, 3), byteArrayOf(9, 8), ttl = 4),
         )
         // Drop the last few bytes of the body.
         val truncated = full.copyOf(full.size - 3)
@@ -244,10 +245,10 @@ class BinaryCodecTest {
     @Test
     fun encode_ttlOutOfRange_throwsTyped() {
         assertThrows(SerializationException::class.java) {
-            BinaryCodec.encode(AudioPacket(1L, 2L, 3, ByteArray(0), ByteArray(0), ttl = 256))
+            BinaryCodec.encode(AudioPacket(1L, 2L, 3, 800L, ByteArray(0), ByteArray(0), ttl = 256))
         }
         assertThrows(SerializationException::class.java) {
-            BinaryCodec.encode(AudioPacket(1L, 2L, 3, ByteArray(0), ByteArray(0), ttl = -1))
+            BinaryCodec.encode(AudioPacket(1L, 2L, 3, 801L, ByteArray(0), ByteArray(0), ttl = -1))
         }
     }
 
@@ -257,7 +258,7 @@ class BinaryCodecTest {
 
     @Test
     fun audioPacket_emptyPayloadAndSignature_roundTrip() {
-        val msg = AudioPacket(1L, 2L, 3, ByteArray(0), ByteArray(0), ttl = 0)
+        val msg = AudioPacket(1L, 2L, 3, 900L, ByteArray(0), ByteArray(0), ttl = 0)
         val decoded = BinaryCodec.decode(BinaryCodec.encode(msg))
         assertEquals(msg, decoded)
     }
@@ -265,7 +266,7 @@ class BinaryCodecTest {
     @Test
     fun audioPacket_ttlBoundaries_roundTrip() {
         for (ttl in intArrayOf(0, 1, 254, 255)) {
-            val msg = AudioPacket(1L, 2L, 3, byteArrayOf(1), byteArrayOf(2), ttl = ttl)
+            val msg = AudioPacket(1L, 2L, 3, 1000L + ttl, byteArrayOf(1), byteArrayOf(2), ttl = ttl)
             val decoded = BinaryCodec.decode(BinaryCodec.encode(msg)) as AudioPacket
             assertEquals(ttl, decoded.ttl)
         }
@@ -273,7 +274,7 @@ class BinaryCodecTest {
 
     @Test
     fun audioPacket_ttl255_decodesAsUnsigned_not_negative() {
-        val msg = AudioPacket(1L, 2L, 3, byteArrayOf(1), byteArrayOf(2), ttl = 255)
+        val msg = AudioPacket(1L, 2L, 3, 1100L, byteArrayOf(1), byteArrayOf(2), ttl = 255)
         val decoded = BinaryCodec.decode(BinaryCodec.encode(msg)) as AudioPacket
         assertEquals(255, decoded.ttl)
         assertNotEquals(-1, decoded.ttl)
@@ -285,6 +286,7 @@ class BinaryCodecTest {
             sourceId = Long.MAX_VALUE,
             destinationId = Long.MIN_VALUE,
             channelId = Int.MAX_VALUE,
+            packetId = Long.MAX_VALUE,
             payload = byteArrayOf(-1, -128, 127),
             signature = byteArrayOf(-1),
             ttl = 255,
@@ -320,5 +322,30 @@ class BinaryCodecTest {
         val decoded = BinaryCodec.decode(BinaryCodec.encode(msg)) as PairingPacket
         assertEquals(msg, decoded)
         assertArrayEquals(key, decoded.publicKey)
+    }
+
+    // =====================================================================
+    // packetId — authenticated field in the signed canonical region (Task 1)
+    // =====================================================================
+
+    @Test
+    fun `audio round-trips with packetId`() {
+        val packet = AudioPacket(
+            sourceId = 1L, destinationId = 2L, channelId = 7,
+            packetId = 0x1122334455667788L,
+            payload = byteArrayOf(1, 2, 3), signature = byteArrayOf(9, 8), ttl = 5,
+        )
+        val decoded = BinaryCodec.decode(BinaryCodec.encode(packet)) as AudioPacket
+        assertEquals(packet, decoded)
+        assertEquals(0x1122334455667788L, decoded.packetId)
+    }
+
+    @Test
+    fun `canonicalBytes includes packetId`() {
+        val base = AudioPacket(1L, 2L, 7, 100L, byteArrayOf(1, 2, 3), byteArrayOf(), 5)
+        val baseBytes = BinaryCodec.canonicalBytes(base)
+        assertFalse(baseBytes.contentEquals(BinaryCodec.canonicalBytes(base.copy(packetId = 999L))))
+        // packetId is in the signed region; size grew by 8 vs the pre-packetId layout
+        assertEquals(8 + 8 + 4 + 8 + 2 + 3, baseBytes.size)
     }
 }

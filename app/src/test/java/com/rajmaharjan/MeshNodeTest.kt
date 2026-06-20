@@ -158,7 +158,7 @@ class MeshNodeTest {
         ttl: Int,
         payload: ByteArray,
     ): AudioPacket {
-        val unsigned = AudioPacket(src.deviceId, dest, channel, payload, ByteArray(0), ttl)
+        val unsigned = AudioPacket(src.deviceId, dest, channel, 0L, payload, ByteArray(0), ttl)
         val sig = PacketSigner(src.keyManager, PeerKeyStore()).sign(BinaryCodec.canonicalBytes(unsigned))
         return unsigned.copy(signature = sig)
     }

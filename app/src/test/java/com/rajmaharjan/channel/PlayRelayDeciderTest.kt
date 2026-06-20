@@ -42,6 +42,7 @@ class PlayRelayDeciderTest {
                 sourceId = sourceId,
                 destinationId = destinationId,
                 channelId = channelId,
+                packetId = 0L,
                 payload = EMPTY,
                 signature = EMPTY,
                 ttl = ttl,

@@ -44,6 +44,7 @@ class RoutingEngineTest {
             sourceId = source,
             destinationId = dest,
             channelId = 0,
+            packetId = 0L,
             payload = byteArrayOf(1, 2, 3),
             signature = byteArrayOf(9),
             ttl = ttl,

@@ -94,7 +94,7 @@ Each neighbour entry: `neighbourId(8 BE) | cost(4 BE)` = 12 bytes. The decoder v
 ### 2. AudioPacket — tag `2`
 
 ```
-sourceId(8) | destinationId(8) | channelId(4) | ttl(1) | payloadLen(2) | payload | signatureLen(2) | signature
+sourceId(8) | destinationId(8) | channelId(4) | packetId(8) | ttl(1) | payloadLen(2) | payload | signatureLen(2) | signature
 ```
 
 | Offset (incl. tag) | Field          | Width            |
@@ -103,13 +103,20 @@ sourceId(8) | destinationId(8) | channelId(4) | ttl(1) | payloadLen(2) | payload
 | 1                  | sourceId       | 8 BE             |
 | 9                  | destinationId  | 8 BE             |
 | 17                 | channelId      | 4 BE             |
-| 21                 | ttl            | 1 (unsigned)     |
-| 22                 | payloadLen     | 2 BE (unsigned)  |
-| 24                 | payload        | payloadLen       |
-| 24+payloadLen      | signatureLen   | 2 BE (unsigned)  |
-| 26+payloadLen      | signature      | signatureLen     |
+| 21                 | packetId       | 8 BE             |
+| 29                 | ttl            | 1 (unsigned)     |
+| 30                 | payloadLen     | 2 BE (unsigned)  |
+| 32                 | payload        | payloadLen       |
+| 32+payloadLen      | signatureLen   | 2 BE (unsigned)  |
+| 34+payloadLen      | signature      | signatureLen     |
 
-`ttl` sits **between** the fixed header and the length-prefixed blobs, and is the **only**
+`packetId` is a per-packet unique identifier in the **fixed header** (before `ttl`).
+It is included in the **signed canonical region** so it cannot be altered by a relay
+without invalidating the source's signature (AC-19). It enables replay and loop
+suppression: a receiver can detect and drop a `(sourceId, packetId)` pair it has
+already processed.
+
+`ttl` sits **between** the `packetId` and the length-prefixed blobs, and is the **only**
 mutable field on the wire (decremented per relay hop).
 
 ### 3. AckPacket — tag `3`
@@ -179,7 +186,7 @@ statuses must be **appended** (preserve existing wire values).
 **not** a transmittable frame (it carries no type tag); it is an input to signing only.
 
 ```
-sourceId(8) | destinationId(8) | channelId(4) | payloadLen(2) | payload
+sourceId(8) | destinationId(8) | channelId(4) | packetId(8) | payloadLen(2) | payload
 ```
 
 Deliberately **excludes** two fields present on the wire `AudioPacket`:
@@ -188,6 +195,10 @@ Deliberately **excludes** two fields present on the wire `AudioPacket`:
 - the **mutable `ttl`** — relays decrement `ttl` per hop and pass the signature through
   unchanged, so `ttl` must be outside the signed region or every relay hop would
   invalidate the source's signature (AC-19).
+
+`packetId` **is** included in the canonical region, so a relay cannot alter it without
+invalidating the signature. This binds the packet identity to the signature and enables
+authenticated replay/loop suppression.
 
 `canonicalBytes` reads `payload` without mutating it (the read-only `ByteArray` contract on
 `AudioPacket`: once constructed, `payload`/`signature` are immutable; the relay path relies

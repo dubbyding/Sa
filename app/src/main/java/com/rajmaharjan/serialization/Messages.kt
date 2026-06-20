@@ -100,6 +100,13 @@ data class RoutingAnnouncement(
  * **all** fields (ttl included) because the round-trip test (AC-24) must reproduce
  * `ttl` exactly.
  *
+ * [packetId] is a per-packet unique identifier included in the **signed canonical
+ * region** (alongside `sourceId`, `destinationId`, `channelId`, and `payload`). It
+ * enables replay and loop suppression: a receiver can detect and drop a packet whose
+ * `(sourceId, packetId)` pair it has already processed. Because `packetId` is inside
+ * the signed region, an attacker cannot alter it without invalidating the signature
+ * (AC-19).
+ *
  * Because [payload] and [signature] are `ByteArray`, the default `data class`
  * reference equality is wrong for a value/wire model. [equals]/[hashCode] are
  * overridden to be **content-based** so T2 round-trip tests can assert value equality.
@@ -117,6 +124,7 @@ data class AudioPacket(
     val sourceId: DeviceId,
     val destinationId: DeviceId,
     val channelId: ChannelId,
+    val packetId: PacketId,
     val payload: ByteArray,
     val signature: ByteArray,
     val ttl: Int,
@@ -127,6 +135,7 @@ data class AudioPacket(
         return sourceId == other.sourceId &&
             destinationId == other.destinationId &&
             channelId == other.channelId &&
+            packetId == other.packetId &&
             payload.contentEquals(other.payload) &&
             signature.contentEquals(other.signature) &&
             ttl == other.ttl
@@ -136,6 +145,7 @@ data class AudioPacket(
         var result = sourceId.hashCode()
         result = 31 * result + destinationId.hashCode()
         result = 31 * result + channelId
+        result = 31 * result + packetId.hashCode()
         result = 31 * result + payload.contentHashCode()
         result = 31 * result + signature.contentHashCode()
         result = 31 * result + ttl

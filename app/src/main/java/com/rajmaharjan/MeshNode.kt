@@ -328,6 +328,7 @@ class MeshNode(
             sourceId = selfId,
             destinationId = destinationId,
             channelId = channelId,
+            packetId = 0L,
             payload = payload,
             signature = EMPTY_SIGNATURE,
             ttl = ttl,
