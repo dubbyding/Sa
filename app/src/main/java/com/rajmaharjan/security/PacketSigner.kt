@@ -109,7 +109,7 @@ class PacketSigner(
             // Unexpected provider/JCA failure (e.g. InvalidKeyException, provider outage) —
             // still reject, but surface via the hook so it is not silently swallowed.
             // IMPORTANT: never pass key material or signature bytes to the hook.
-            onUnexpected(t)
+            runCatching { onUnexpected(t) }
             false
         }
     }
