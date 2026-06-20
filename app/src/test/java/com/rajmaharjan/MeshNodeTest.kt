@@ -49,6 +49,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  *   nothing, and a forged audio packet under that identity does not verify; bonded +
  *   matching installs (AC-28/AC-29/AC-31).
  * - outbound: capture → sign → serialize → route → a signed frame whose signature verifies.
+ * - replay/loop guard: duplicate (sourceId, packetId) dropped as REPLAY after first delivery
+ *   (CRIT #1/#3 fix).
  */
 class MeshNodeTest {
 
@@ -157,10 +159,91 @@ class MeshNodeTest {
         channel: ChannelId,
         ttl: Int,
         payload: ByteArray,
+        packetId: Long = 0L,
     ): AudioPacket {
-        val unsigned = AudioPacket(src.deviceId, dest, channel, 0L, payload, ByteArray(0), ttl)
+        val unsigned = AudioPacket(src.deviceId, dest, channel, packetId, payload, ByteArray(0), ttl)
         val sig = PacketSigner(src.keyManager, PeerKeyStore()).sign(BinaryCodec.canonicalBytes(unsigned))
         return unsigned.copy(signature = sig)
+    }
+
+    // ---- Replay / loop guard helpers ----
+
+    /**
+     * Stable source identity for replay/loop guard tests — shared across [signedAudioPacket]
+     * and [newNode] so the key is already installed in [replayStore].
+     */
+    private val replaySrc: Identity by lazy { identity() }
+
+    /** Key store with [replaySrc]'s public key installed; shared by replay-guard tests. */
+    private val replayStore: PeerKeyStore by lazy {
+        PeerKeyStore().also { installKey(it, replaySrc) }
+    }
+
+    /**
+     * Build a validly-signed [AudioPacket] with an explicit [packetId], addressed to [selfId]
+     * on group channel 7. The packet is signed by [replaySrc] whose key is in [replayStore].
+     * Delivering the SAME returned object twice is a true replay (identical bytes, same id).
+     */
+    private fun signedAudioPacket(packetId: Long): AudioPacket =
+        signedAudio(replaySrc, dest = selfId, channel = 7, ttl = 5, payload = byteArrayOf(1, 2, 3), packetId = packetId)
+
+    /**
+     * Build a [MeshNode] wired to arbitrary [onPlay] and [onDrop] sinks, with a subscribed
+     * group channel 7 and [replayStore] as its key store. Used by replay/loop guard tests.
+     */
+    private fun newNode(
+        onPlay: (ByteArray) -> Unit = {},
+        onDrop: (MeshNode.DropEvent) -> Unit = {},
+    ): MeshNode {
+        val channel = ChannelRegistry().apply { declareGroup(7); subscribe(7) }
+        val recordingPlayback = object : AudioPlayback {
+            override fun play(frame: ByteArray) = onPlay(frame)
+        }
+        val link = FakeLink()
+        val keyManager = KeyManager.generate()
+        val signer = PacketSigner(keyManager, replayStore)
+        val table = RoutingTable(fixedClock)
+        val engine = RoutingEngine(selfId, table, zeroCost)
+        val pipeline = AudioPipeline(
+            capture = FakeCapture(null),
+            playback = recordingPlayback,
+            codec = PassThroughCodec(),
+            gate = PlaybackGate { it == true },
+        )
+        return MeshNode(
+            selfId = selfId,
+            packetSigner = signer,
+            routingEngine = engine,
+            routingTable = table,
+            playRelayDecider = PlayRelayDecider(channel),
+            audioPipeline = pipeline,
+            pairingAuthority = authority(replayStore, mutableSetOf()),
+            link = link,
+            onDrop = onDrop,
+        )
+    }
+
+    // =====================================================================
+    // REPLAY / LOOP GUARD — CRIT #1 (replay) + CRIT #3 (mesh loop)
+    // =====================================================================
+
+    @Test
+    fun `duplicate audio packet is dropped after first delivery`() {
+        val drops = mutableListOf<MeshNode.DropEvent>()
+        val node = newNode(onDrop = { drops += it })
+        val packet = signedAudioPacket(packetId = 42L)
+        node.onInbound(BinaryCodec.encode(packet))
+        node.onInbound(BinaryCodec.encode(packet)) // replay / loop-back
+        assertEquals(1, drops.count { it.reason == MeshNode.DropReason.REPLAY })
+    }
+
+    @Test
+    fun `distinct packetIds from same source both deliver`() {
+        val played = mutableListOf<ByteArray>()
+        val node = newNode(onPlay = { played += it })
+        node.onInbound(BinaryCodec.encode(signedAudioPacket(packetId = 1L)))
+        node.onInbound(BinaryCodec.encode(signedAudioPacket(packetId = 2L)))
+        assertEquals(2, played.size)
     }
 
     // =====================================================================

@@ -24,6 +24,7 @@ import com.rajmaharjan.security.PacketSigner
 import com.rajmaharjan.security.PeerKeyStore
 import com.rajmaharjan.serialization.ChannelId
 import com.rajmaharjan.serialization.DeviceId
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -256,6 +257,7 @@ class MeshAssembly(
             link = meshDataPlane.link,
             onPairingResult = onPairingResult, // (3) REAL sinks — never no-op in production.
             onDrop = onDrop,
+            nextPacketId = AtomicLong(routingClock.nowMillis()).let { c -> { c.getAndIncrement() } },
         )
         nodeHolder[0] = node
         meshNode = node
