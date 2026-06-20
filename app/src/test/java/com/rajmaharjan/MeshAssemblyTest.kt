@@ -121,10 +121,18 @@ class MeshAssemblyTest {
         override fun play(frame: ByteArray) = Unit
     }
 
+    /** Playback fake that also implements [AutoCloseable] so [MeshAssembly.stop] can close it. */
+    private class FakeCloseablePlayback : AudioPlayback, AutoCloseable {
+        val closeCalls = AtomicInteger(0)
+        override fun play(frame: ByteArray) = Unit
+        override fun close() { closeCalls.incrementAndGet() }
+    }
+
     private class FakeFactories(
         val transport: FakeTransport,
         val dataPlane: FakeDataPlane,
         val capture: FakeCapture,
+        val playback: AudioPlayback = FakePlayback(),
     ) : MeshAssembly.Factories {
         var selfIdSeen: DeviceId? = null
 
@@ -142,7 +150,7 @@ class MeshAssemblyTest {
 
         override fun createCapture(): AudioCapture = capture
 
-        override fun createPlayback(): AudioPlayback = FakePlayback()
+        override fun createPlayback(): AudioPlayback = playback
     }
 
     private fun gate(ble: Boolean, audio: Boolean): PermissionGate =
@@ -522,6 +530,27 @@ class MeshAssemblyTest {
         mesh.stop() // never started
 
         assertEquals("stop before start must not touch the transport", 0, transport.stopCalls.get())
+    }
+
+    @Test
+    fun stop_closesPlayback_audioTrackReleased() {
+        // Verify that stop() closes the playback seam (AutoCloseable) exactly once, so the
+        // underlying AudioTrack is released and does not outlive the service session.
+        val scope = TestScope(StandardTestDispatcher())
+        val transport = FakeTransport()
+        val dataPlane = FakeDataPlane()
+        val capture = FakeCapture()
+        val closeablePlayback = FakeCloseablePlayback()
+        val factories = FakeFactories(transport, dataPlane, capture, playback = closeablePlayback)
+        val mesh = assembly(scope, gate(ble = true, audio = true), factories)
+
+        mesh.start()
+        mesh.stop()
+
+        assertEquals("playback must be closed exactly once on stop", 1, closeablePlayback.closeCalls.get())
+
+        mesh.stop() // idempotent — second stop must not double-close
+        assertEquals("stop is idempotent — playback closed only once", 1, closeablePlayback.closeCalls.get())
     }
 
     // ---- No GlobalScope (the pumps run on the INJECTED scope only) ------------------------

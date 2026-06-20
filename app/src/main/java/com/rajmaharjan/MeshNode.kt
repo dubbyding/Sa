@@ -303,9 +303,13 @@ class MeshNode(
      * Relay one hop: [RoutingEngine.relay] decrements TTL (drop at exhaustion) and resolves
      * the next-hop (forward-fail discard if none). On [RelayDecision.Forward] the
      * TTL-decremented packet is re-encoded and sent; the signature passes through unchanged.
+     *
+     * Note: [arrivalLink] is passed as `null` explicitly here because MeshNode's inbound path
+     * does not track which link the frame arrived on (the wiring seam is frame-only). The
+     * [RoutingEngine] default (`null`) means no split-horizon suppression is applied.
      */
     private fun relay(packet: AudioPacket) {
-        when (val decision = routingEngine.relay(packet)) {
+        when (val decision = routingEngine.relay(packet, arrivalLink = null)) {
             is RelayDecision.Forward ->
                 link.send(decision.nextHop, BinaryCodec.encode(decision.packet))
             is RelayDecision.Drop ->
@@ -352,15 +356,28 @@ class MeshNode(
      *
      * `capture → codec encode → build AudioPacket → sign over canonicalBytes → encode →
      * route next-hop → link.send`. Returns `false` (no send) when capture yields no frame
-     * (a dropout during reconnect — AC-22; the pipeline returns `null`, non-fatal) or when
-     * routing has no next-hop toward [destinationId] (forward-fail; nothing is queued).
+     * (a dropout during reconnect — AC-22; the pipeline returns `null`, non-fatal).
      *
-     * @param destinationId the intended recipient (private) or the channel's address.
+     * When [destinationId] is [BROADCAST_DEVICE_ID] the packet is flooded to every peer in
+     * [connectedPeers] (excluding [selfId]) — the packet is encoded once and sent to each
+     * peer directly. When [destinationId] is any other value, the existing unicast next-hop
+     * routing path is used ([routingTable.nextHop]; forward-fail discard if none).
+     *
+     * @param destinationId the intended recipient (private), the channel's address, or
+     *   [BROADCAST_DEVICE_ID] for a group flood.
      * @param channelId the channel to send on.
      * @param ttl initial hop budget for the packet.
-     * @return `true` iff a frame was captured, signed, and handed to the link.
+     * @param connectedPeers the currently-connected neighbours to flood to when
+     *   [destinationId] is [BROADCAST_DEVICE_ID]. Ignored for unicast destinations.
+     * @return `true` iff a frame was captured, signed, and handed to the link for at
+     *   least one recipient; `false` on capture dropout or no recipients/next-hop.
      */
-    fun captureAndSend(destinationId: DeviceId, channelId: ChannelId, ttl: Int): Boolean {
+    fun captureAndSend(
+        destinationId: DeviceId,
+        channelId: ChannelId,
+        ttl: Int,
+        connectedPeers: Collection<DeviceId> = emptyList(),
+    ): Boolean {
         val payload = audioPipeline.captureAndEncode() ?: return false // dropout: no frame this tick
 
         // Build the packet with a placeholder signature, sign over its canonical bytes
@@ -379,10 +396,22 @@ class MeshNode(
         val signature = packetSigner.sign(BinaryCodec.canonicalBytes(unsigned))
         val signed = unsigned.copy(signature = signature)
 
-        // Route to the next hop toward the destination; forward-fail discard if none.
-        val nextHop = routingTable.nextHop(destinationId) ?: return false
-        link.send(nextHop, BinaryCodec.encode(signed))
-        return true
+        return if (destinationId == BROADCAST_DEVICE_ID) {
+            // Broadcast flood: encode once, send to every connected peer except self.
+            val frame = BinaryCodec.encode(signed)
+            var sent = false
+            for (peer in connectedPeers) {
+                if (peer == selfId) continue
+                link.send(peer, frame)
+                sent = true
+            }
+            sent
+        } else {
+            // Unicast: route to the next hop toward the destination; forward-fail discard if none.
+            val nextHop = routingTable.nextHop(destinationId) ?: return false
+            link.send(nextHop, BinaryCodec.encode(signed))
+            true
+        }
     }
 
     /**
@@ -407,11 +436,20 @@ class MeshNode(
         }
     }
 
-    private companion object {
+    companion object {
         /** Placeholder signature used while computing canonical bytes (canonical excludes it). */
         val EMPTY_SIGNATURE = ByteArray(0)
 
         /** Default number of (sourceId, packetId) keys retained by the replay/loop guard. */
         const val DEFAULT_SEEN_WINDOW = 2048
+
+        /**
+         * Sentinel [DeviceId] for a broadcast capture: when [captureAndSend] is called with
+         * this destination, the signed packet is flooded to every currently-connected peer
+         * (excluding [selfId]) instead of being routed to a single next-hop. The sentinel is
+         * placed in the packet's `destinationId` field so receivers can identify it as a
+         * channel-addressed group packet.
+         */
+        const val BROADCAST_DEVICE_ID: DeviceId = Long.MIN_VALUE
     }
 }

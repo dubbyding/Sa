@@ -605,6 +605,74 @@ class MeshNodeTest {
         assertTrue("ack must not produce a pairing verdict", pairing.isEmpty())
     }
 
+    // =====================================================================
+    // BROADCAST FLOOD — BROADCAST_DEVICE_ID sentinel
+    // =====================================================================
+
+    @Test
+    fun `broadcastCapture_sendsToEachConnectedPeer`() {
+        // Build a node with a fixed capture frame so captureAndSend always produces a packet.
+        val store = PeerKeyStore()
+        val channel = ChannelRegistry()
+        val link = FakeLink()
+        val node = buildNode(
+            channel, store, mutableSetOf(), link, FakePlayback(),
+            capture = FakeCapture(byteArrayOf(1, 2, 3)),
+        )
+
+        val peerA: DeviceId = 0xAAAAL
+        val peerB: DeviceId = 0xBBBBL
+        val peerC: DeviceId = 0xCCCCL
+
+        val sent = node.captureAndSend(
+            destinationId = MeshNode.BROADCAST_DEVICE_ID,
+            channelId = 1,
+            ttl = 5,
+            connectedPeers = listOf(peerA, peerB, peerC, selfId), // selfId excluded
+        )
+
+        assertTrue("broadcast with connected peers must return true", sent)
+        // One frame should be sent to each peer (excluding selfId).
+        val hops = link.sent.map { it.first }
+        assertTrue("frame sent to peer A", hops.contains(peerA))
+        assertTrue("frame sent to peer B", hops.contains(peerB))
+        assertTrue("frame sent to peer C", hops.contains(peerC))
+        assertFalse("selfId must not receive its own broadcast", hops.contains(selfId))
+        assertEquals("exactly 3 frames sent (one per non-self peer)", 3, link.sent.size)
+    }
+
+    @Test
+    fun `broadcastCapture_receiverDedupsViaPacketId`() {
+        // Verify that a broadcast packet arriving on two different links (loop-back scenario)
+        // is played only once — the replay guard deduplicates by (sourceId, packetId).
+        val src = identity()
+        val store = PeerKeyStore().also { installKey(it, src) }
+        // Subscribed group channel so the node plays (not just relays).
+        val channel = ChannelRegistry().apply { declareGroup(1); subscribe(1) }
+        val link = FakeLink()
+        val playback = FakePlayback()
+        val drops = CopyOnWriteArrayList<MeshNode.DropEvent>()
+        val node = buildNode(channel, store, mutableSetOf(), link, playback, drops = drops)
+
+        // A broadcast packet (destinationId == BROADCAST_DEVICE_ID) signed by src.
+        val pkt = signedAudio(
+            src,
+            dest = MeshNode.BROADCAST_DEVICE_ID,
+            channel = 1,
+            ttl = 5,
+            payload = byteArrayOf(7, 8, 9),
+            packetId = 99L,
+        )
+        val frame = BinaryCodec.encode(pkt)
+
+        // Deliver the same frame twice (simulating two link paths delivering the same flood).
+        node.onInbound(frame)
+        node.onInbound(frame)
+
+        assertEquals("broadcast packet played exactly once (dedup by packetId)", 1, playback.played.size)
+        assertEquals(1, drops.count { it.reason == MeshNode.DropReason.REPLAY })
+    }
+
     // ---- helper: install a route the node will use for relay/outbound ----
 
     /**
