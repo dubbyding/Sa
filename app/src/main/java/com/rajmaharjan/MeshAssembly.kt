@@ -1,0 +1,405 @@
+package com.rajmaharjan
+
+import com.rajmaharjan.audio.AudioCapture
+import com.rajmaharjan.audio.AudioPipeline
+import com.rajmaharjan.audio.AudioPlayback
+import com.rajmaharjan.audio.Codec
+import com.rajmaharjan.audio.PassThroughCodec
+import com.rajmaharjan.audio.PlaybackGate
+import com.rajmaharjan.channel.ChannelRegistry
+import com.rajmaharjan.channel.PlayRelayDecider
+import com.rajmaharjan.connection.ConnectionEventSource
+import com.rajmaharjan.connection.MonotonicClock
+import com.rajmaharjan.connection.PeerRegistry
+import com.rajmaharjan.connection.ReconnectAction
+import com.rajmaharjan.connection.ReconnectScheduler
+import com.rajmaharjan.routing.Clock
+import com.rajmaharjan.routing.RoutingEngine
+import com.rajmaharjan.routing.RoutingTable
+import com.rajmaharjan.security.AuthenticatedPairingManager
+import com.rajmaharjan.security.DeviceIdAuthenticator
+import com.rajmaharjan.security.IdentityBoundPairingAuthority
+import com.rajmaharjan.security.KeyManager
+import com.rajmaharjan.security.PacketSigner
+import com.rajmaharjan.security.PeerKeyStore
+import com.rajmaharjan.serialization.ChannelId
+import com.rajmaharjan.serialization.DeviceId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Pure-Kotlin **assembly + teardown seam** for the production mesh runtime (T14, AC-34) —
+ * the testable nucleus the [MeshForegroundService] hosts. The service supplies the real,
+ * Android-bound collaborators (BLE transport, GATT data plane, mic/speaker) behind the
+ * injected [Factories], plus its lifecycle [scope], a real clock, and a real
+ * [PermissionGate]; this class wires the full object graph, installs **real** observability
+ * sinks, gates every BLE/mic start on the [PermissionGate], launches the periodic pumps on
+ * the injected scope, and tears everything down on [stop].
+ *
+ * ## Why a separate, factory-injected class (JVM-testable — AC-34)
+ *
+ * The genuinely Android-bound construction (`Context`, `BluetoothManager`, `AudioRecord`,
+ * `AudioTrack`, the `BluetoothGattServer`) lives behind [Factories] so a JVM test can
+ * substitute fakes and assert, **without any Android runtime**, that:
+ * - the graph is assembled with `selfId == DeviceIdAuthenticator().deviceIdFor(own pub)`
+ *   (the single owner of local-identity creation; in-memory only — AC-15);
+ * - the observability sinks are **non-no-op** — a drop / pairing verdict reaches the
+ *   injected [onDrop] / [onPairingResult];
+ * - the [PermissionGate] is consulted **before** any BLE/GATT call — a missing BLE grant
+ *   starts **none** of the BLE subsystem (no transport start, no GATT server, no scan); the
+ *   reconnect action re-checks the grant before every `connect()`; a missing audio grant
+ *   does not start capture;
+ * - the pumps are launched on the injected [scope] (no `GlobalScope`, no hardcoded
+ *   `Dispatchers`); and
+ * - [stop] stops the transport, closes the GATT server, and stops capture — idempotently,
+ *   so nothing outlives the service.
+ *
+ * ## Local identity (PLAN D9, AC-15)
+ *
+ * [start] is the **single owner** of identity creation: it generates a session keypair
+ * ([KeyManager.generate]) and derives `selfId = DeviceIdAuthenticator().deviceIdFor(pub)`
+ * — the same canonical `DeviceId := H(publicKey)` derivation honest peers use, so this
+ * node's advertised id is self-authenticating. The key is in-memory only (no persistence);
+ * the derived [selfId] is passed to [MeshNode], [RoutingEngine], and the transport.
+ *
+ * ## Observability (GUARDS Observability / Privacy — no key material)
+ *
+ * The pairing and drop sinks injected into [MeshNode] log only non-secret context
+ * (deviceId, drop reason, sequence) — **never** key material. They are real sinks supplied
+ * by the service, not the no-op defaults [MeshNode] falls back to.
+ *
+ * ## Threading / lifecycle
+ *
+ * The pumps run on the injected [scope] (the service's `SupervisorJob` scope). [stop]
+ * cancels the pump jobs and tears down the Android collaborators; the service additionally
+ * cancels the whole scope in `onDestroy`. No `GlobalScope`; no work outlives the service.
+ *
+ * @param scope the lifecycle-scoped coroutine scope the pumps run on (the service's
+ *   `SupervisorJob` scope). Never `GlobalScope`.
+ * @param routingClock injected wall-clock for route freshness/expiry (deterministic in tests).
+ * @param reconnectClock injected monotonic clock for reconnect backoff (deterministic in tests).
+ * @param permissions the runtime permission gate consulted before every BLE/mic start.
+ * @param factories the Android-bound collaborator factories (real in production; fakes in tests).
+ * @param onPairingResult real observability sink for pairing verdicts (non-secret only).
+ * @param onDrop real observability sink for dropped inbound packets (non-secret only).
+ * @param defaultChannelId the channel the capture pump sends on (single-channel v1 default).
+ * @param defaultTtl initial hop budget for captured audio packets.
+ */
+class MeshAssembly(
+    private val scope: CoroutineScope,
+    private val routingClock: Clock,
+    private val reconnectClock: MonotonicClock,
+    private val permissions: PermissionGate,
+    private val factories: Factories,
+    private val onPairingResult: (MeshNode.PairingOutcome) -> Unit,
+    private val onDrop: (MeshNode.DropEvent) -> Unit,
+    private val defaultChannelId: ChannelId = DEFAULT_CHANNEL_ID,
+    private val defaultTtl: Int = DEFAULT_TTL,
+    private val capturePeriodMillis: Long = DEFAULT_CAPTURE_PERIOD_MILLIS,
+    private val announcePeriodMillis: Long = DEFAULT_ANNOUNCE_PERIOD_MILLIS,
+    private val maintenancePeriodMillis: Long = DEFAULT_MAINTENANCE_PERIOD_MILLIS,
+) {
+
+    /**
+     * The Android-bound collaborators [MeshAssembly] composes, behind factory seams so the
+     * assembly stays pure-Kotlin and JVM-testable. Production wiring (the service) supplies
+     * factories backed by real `Context`/`BluetoothManager`/`AudioRecord`/`AudioTrack`/
+     * `BluetoothGattServer`; tests supply fakes. The factories receive the derived [selfId]
+     * (and the assembled inbound sink for the data plane) so the transport advertises the
+     * correct identity and the data plane delivers inbound frames to [MeshNode.onInbound].
+     */
+    interface Factories {
+        /**
+         * Build the BLE transport for this node's [selfId]. The returned [MeshTransport]
+         * is the seam over the real `AndroidBleTransport` (start/scan/advertise/stop +
+         * the [ConnectionEventSource] the [PeerRegistry] subscribes to).
+         */
+        fun createTransport(selfId: DeviceId): MeshTransport
+
+        /**
+         * Build the GATT mesh-frame data plane bridged to [inboundSink] (wired to
+         * [MeshNode.onInbound]). The returned [MeshDataPlane] exposes the outbound
+         * [MeshNode.PacketLink] and start/stop lifecycle.
+         */
+        fun createDataPlane(inboundSink: (ByteArray) -> Unit): MeshDataPlane
+
+        /** Build the mic-backed capture seam (real `AudioRecord` in production). */
+        fun createCapture(): AudioCapture
+
+        /** Build the speaker-backed playback seam (real `AudioTrack` in production). */
+        fun createPlayback(): AudioPlayback
+
+        /** The audio codec (defaults to the pass-through stub until a real codec is chosen). */
+        fun createCodec(): Codec = PassThroughCodec()
+    }
+
+    /**
+     * Transport seam the assembly drives: a [ConnectionEventSource] (so [PeerRegistry] can
+     * subscribe) plus the scan/advertise/connect/stop lifecycle the pumps and teardown use.
+     * Backed by the real `AndroidBleTransport` in production; a recording fake in tests.
+     */
+    interface MeshTransport : ConnectionEventSource {
+        /** Register the transport (e.g. bond-state receiver). Idempotent. */
+        fun start()
+
+        /** Begin scanning + advertising for peers. Consulted only after the BLE grant holds. */
+        fun startDiscovery()
+
+        /** Open (or re-open) a GATT connection to a known peer (reconnect path; no re-pair). */
+        fun connect(deviceId: DeviceId)
+
+        /** Tear the transport down: stop scan/advertise, close GATT, unregister receivers. */
+        fun stop()
+    }
+
+    /**
+     * GATT data-plane seam: the outbound [MeshNode.PacketLink] plus start/stop. Backed by
+     * the real [com.rajmaharjan.ble.MeshGattDataPlane] in production; a fake in tests.
+     */
+    interface MeshDataPlane {
+        /** The outbound send seam [MeshNode] uses. */
+        val link: MeshNode.PacketLink
+
+        /** Open the GATT server + publish the mesh-frame characteristic. Idempotent. */
+        fun start()
+
+        /** Close the GATT server + drop in-flight reassembly. Idempotent. */
+        fun stop()
+    }
+
+    // ---- Assembled graph (populated by start(); null before start / after stop) ----------
+
+    /** This node's derived local id (`H(own publicKey)`), set at [start]. */
+    var selfId: DeviceId = 0L
+        private set
+
+    private var transport: MeshTransport? = null
+    private var dataPlane: MeshDataPlane? = null
+    private var capture: AudioCapture? = null
+    private var peerRegistry: PeerRegistry? = null
+    private var routingEngine: RoutingEngine? = null
+    private var reconnectScheduler: ReconnectScheduler? = null
+    private var meshNode: MeshNode? = null
+    private var eventSubscription: ConnectionEventSource.Subscription? = null
+    private val pumpJobs = mutableListOf<Job>()
+
+    /** `true` between [start] and [stop]; guards idempotency. */
+    private var started = false
+
+    /**
+     * Assemble + start the mesh: create the local identity, build the object graph, install
+     * the real observability sinks, gate BLE/mic starts on the [PermissionGate], and launch
+     * the pumps on the injected [scope] (AC-34). Idempotent — a second call is a no-op.
+     */
+    fun start() {
+        if (started) return
+        started = true
+
+        // (1) LOCAL IDENTITY (PLAN D9, AC-15) — single owner; in-memory only.
+        val keyManager = KeyManager.generate()
+        val deviceIdAuthenticator = DeviceIdAuthenticator()
+        selfId = deviceIdAuthenticator.deviceIdFor(keyManager.publicKeyEncoded)
+
+        // (2) OBJECT GRAPH (AC-34).
+        val registry = PeerRegistry()
+        peerRegistry = registry
+
+        val routingTable = RoutingTable(routingClock)
+        val engine = RoutingEngine(selfId = selfId, table = routingTable, costSource = registry)
+        routingEngine = engine
+
+        val channelRegistry = ChannelRegistry().apply { declareGroup(defaultChannelId) }
+        val playRelayDecider = PlayRelayDecider(channelRegistry)
+
+        // Security graph: signer over this node's key, store, bond-gated pairing authority.
+        val peerKeyStore = PeerKeyStore()
+        val packetSigner = PacketSigner(keyManager, peerKeyStore)
+        val authenticatedPairingManager =
+            AuthenticatedPairingManager(peerKeyStore, registry) // bond provider = PeerRegistry
+        val pairingAuthority =
+            IdentityBoundPairingAuthority(deviceIdAuthenticator, authenticatedPairingManager)
+
+        // Audio pipeline: real capture/playback seams (device-gated, behind the interfaces).
+        val audioCapture = factories.createCapture()
+        capture = audioCapture
+        val audioPipeline = AudioPipeline(
+            capture = audioCapture,
+            playback = factories.createPlayback(),
+            codec = factories.createCodec(),
+            // The play gate is already decided upstream by MeshNode's PlayRelayDecider; the
+            // pipeline only plays when MeshNode passes decision = true.
+            gate = PlaybackGate { decision -> decision == true },
+        )
+
+        // Build the transport, then the data plane (its inbound sink bridges to MeshNode),
+        // then MeshNode (which needs the data plane's outbound link).
+        val meshTransport = factories.createTransport(selfId)
+        transport = meshTransport
+
+        // MeshNode is referenced by the data plane's inbound sink, so build it after the node
+        // via a holder the sink closes over.
+        val nodeHolder = arrayOfNulls<MeshNode>(1)
+        val meshDataPlane = factories.createDataPlane { frame -> nodeHolder[0]?.onInbound(frame) }
+        dataPlane = meshDataPlane
+
+        val node = MeshNode(
+            selfId = selfId,
+            packetSigner = packetSigner,
+            routingEngine = engine,
+            routingTable = routingTable,
+            playRelayDecider = playRelayDecider,
+            audioPipeline = audioPipeline,
+            pairingAuthority = pairingAuthority,
+            link = meshDataPlane.link,
+            onPairingResult = onPairingResult, // (3) REAL sinks — never no-op in production.
+            onDrop = onDrop,
+        )
+        nodeHolder[0] = node
+        meshNode = node
+
+        // Subscribe the registry to the transport's connection events (connect/disconnect/
+        // rssi/bond → PeerRegistry). On disconnect, also purge routes via the gone peer.
+        eventSubscription = meshTransport.subscribe { event ->
+            registry.onEvent(event)
+            when (event) {
+                is com.rajmaharjan.connection.ConnectionEvent.Disconnected -> {
+                    reconnectScheduler?.onDisconnected(event.deviceId)
+                    engine.removeRoutesVia(event.deviceId)
+                }
+                is com.rajmaharjan.connection.ConnectionEvent.Connected ->
+                    reconnectScheduler?.onConnected(event.deviceId)
+                else -> Unit
+            }
+        }
+
+        // Reconnect scheduler: the action reconnects a known peer via the transport (no re-pair).
+        // FINDING 2 (HIGH): re-check the BLE grant immediately before EVERY reconnect connect()
+        // — a mid-session revocation must not reach connectGatt under @SuppressLint. Fail-closed:
+        // without the grant the attempt is skipped (connect is never called).
+        reconnectScheduler = ReconnectScheduler(
+            clock = reconnectClock,
+            action = ReconnectAction { deviceId ->
+                if (permissions.hasBlePermissions()) {
+                    meshTransport.connect(deviceId)
+                }
+            },
+        )
+
+        // (4) PermissionGate BEFORE every BLE/GATT call (GUARDS: always check before BLE calls).
+        // FINDING 1 (HIGH): gate ALL BLE-touching starts on the BLE grant, fail-closed. Both
+        // meshTransport.start() (registers the transport / bond receiver) and
+        // meshDataPlane.start() (opens a BluetoothGattServer — needs BLUETOOTH_CONNECT on API31+)
+        // are real BLE calls and must NOT run without the grant, alongside startDiscovery(). With
+        // the grant absent the BLE subsystem stays stopped; the non-BLE object graph above is
+        // already built. (T15's activity requests the grant; on grant the service re-starts and a
+        // fresh start() enters the BLE subsystem.)
+        if (permissions.hasBlePermissions()) {
+            meshTransport.start()
+            meshDataPlane.start()
+            meshTransport.startDiscovery()
+        }
+        // Capture is started lazily inside the capture pump, also gated on the audio grant.
+
+        // (5) PUMPS on the injected scope (PLAN D10; AC-22, AC-36). No GlobalScope.
+        launchPumps(node, engine, registry)
+    }
+
+    /**
+     * Launch the periodic pumps on the injected [scope]:
+     * - **capture → [MeshNode.captureAndSend]** (only while the audio grant holds — AC-22:
+     *   a capture dropout returns `null` and is non-fatal; the loop continues);
+     * - **periodic announcement** ([MeshNode.announce] over [PeerRegistry.connectedPeers]) — AC-36;
+     * - **route maintenance** ([RoutingEngine.pruneExpiredRoutes] + `removeRoutesVia` for each
+     *   expired destination) and the **reconnect pump** ([ReconnectScheduler.pump]).
+     *
+     * Each loop checks [CoroutineScope.isActive] so cancelling the scope stops the pump.
+     */
+    private fun launchPumps(node: MeshNode, engine: RoutingEngine, registry: PeerRegistry) {
+        // Capture pump (gated on the audio grant; resumes on its own each tick).
+        pumpJobs += scope.launch {
+            while (isActive) {
+                if (permissions.hasAudioPermission()) {
+                    node.captureAndSend(
+                        destinationId = selfId, // single-channel group broadcast default
+                        channelId = defaultChannelId,
+                        ttl = defaultTtl,
+                    )
+                }
+                delay(capturePeriodMillis)
+            }
+        }
+        // Announcement pump.
+        pumpJobs += scope.launch {
+            while (isActive) {
+                node.announce(registry.connectedPeers())
+                delay(announcePeriodMillis)
+            }
+        }
+        // Route-expiry + reconnect maintenance pump.
+        pumpJobs += scope.launch {
+            while (isActive) {
+                for (expired in engine.pruneExpiredRoutes()) {
+                    engine.removeRoutesVia(expired)
+                }
+                reconnectScheduler?.pump()
+                delay(maintenancePeriodMillis)
+            }
+        }
+    }
+
+    /**
+     * Tear everything down (AC-34, clean teardown): cancel the pump jobs, cancel the event
+     * subscription, stop the transport, close the GATT server, and stop capture. Idempotent
+     * — safe to call when never started or twice. Nothing outlives the service.
+     */
+    fun stop() {
+        if (!started) return
+        started = false
+
+        pumpJobs.forEach { it.cancel() }
+        pumpJobs.clear()
+        eventSubscription?.cancel()
+        eventSubscription = null
+
+        transport?.stop()
+        dataPlane?.stop()
+        // Capture is an interface seam; the device-backed impl releases AudioRecord on stop.
+        (capture as? AutoCloseable)?.let { runCatchingClose(it) }
+
+        transport = null
+        dataPlane = null
+        capture = null
+        peerRegistry = null
+        routingEngine = null
+        reconnectScheduler = null
+        meshNode = null
+    }
+
+    private fun runCatchingClose(closeable: AutoCloseable) {
+        try {
+            closeable.close()
+        } catch (_: Exception) {
+            // Teardown is best-effort; a failing close must never abort the rest of stop().
+        }
+    }
+
+    companion object {
+        /** Single-channel v1 default group channel. */
+        const val DEFAULT_CHANNEL_ID: ChannelId = 1
+
+        /** Default initial hop budget for captured audio packets. */
+        const val DEFAULT_TTL: Int = 8
+
+        /** Capture-loop cadence (ms). */
+        const val DEFAULT_CAPTURE_PERIOD_MILLIS: Long = 20L
+
+        /** Periodic-announcement cadence (ms). */
+        const val DEFAULT_ANNOUNCE_PERIOD_MILLIS: Long = 5_000L
+
+        /** Route-expiry + reconnect maintenance cadence (ms). */
+        const val DEFAULT_MAINTENANCE_PERIOD_MILLIS: Long = 1_000L
+    }
+}

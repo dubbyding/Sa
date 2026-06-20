@@ -13,12 +13,19 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30" />
 
-    <!-- BLE scanning needs location on API < 31 -->
+    <!-- BLE scanning needs location on API < 31. FINE requires COARSE on API 31+ (lint CoarseFineLocation). -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
         android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- Microphone capture for voice intercom -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Long-running foreground service hosting BLE scan/connect + mic capture (MeshForegroundService). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- API 34+ typed foreground-service permissions, matching the service's foregroundServiceType. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <uses-feature
         android:name="android.hardware.bluetooth_le"
@@ -39,6 +46,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            Long-running mesh host (T9). Combines the connectedDevice (ongoing BLE
+            scan/connect/advertise) and microphone (voice capture) foreground-service
+            types; API 34+ gates these on FOREGROUND_SERVICE_CONNECTED_DEVICE /
+            FOREGROUND_SERVICE_MICROPHONE (declared above). Not exported — started only
+            by this app.
+        -->
+        <service
+            android:name=".MeshForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice|microphone" />
     </application>
 
 </manifest>
