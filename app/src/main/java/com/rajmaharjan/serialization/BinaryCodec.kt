@@ -111,7 +111,14 @@ object BinaryCodec {
                 "neighbour count ${msg.neighbours.size} exceeds max $MAX_NEIGHBOURS",
             )
         }
-        val size = 1 + 8 + 4 + LENGTH_PREFIX_WIDTH + msg.neighbours.size * (8 + 4)
+        // Compute in Long to catch theoretical overflow before allocating (defence-in-depth;
+        // MAX_NEIGHBOURS guard above keeps the Int path safe in practice, but this makes
+        // the invariant explicit and survives any future change to that guard).
+        val sizeLong = 1L + 8L + 4L + LENGTH_PREFIX_WIDTH.toLong() + msg.neighbours.size.toLong() * (8L + 4L)
+        if (sizeLong > Int.MAX_VALUE) {
+            throw SerializationException("encoded RoutingAnnouncement size $sizeLong overflows Int")
+        }
+        val size = sizeLong.toInt()
         val buf = newBuffer(size)
         buf.put(TAG_ROUTING)
         buf.putLong(msg.senderId)
@@ -238,7 +245,10 @@ object BinaryCodec {
                 "declared $count neighbours need $needed bytes, only ${buf.remaining()} remain",
             )
         }
-        val neighbours = ArrayList<Neighbour>(count)
+        // Cap initial capacity by the byte budget so a forged count field cannot
+        // drive a 65535-entry allocation when only a few bytes remain (AC-27).
+        // Each Neighbour is 12 bytes on the wire (neighbourId:8 + cost:4).
+        val neighbours = ArrayList<Neighbour>(minOf(count, buf.remaining() / (8 + 4)))
         repeat(count) {
             val neighbourId = buf.long
             val cost = buf.int
@@ -327,6 +337,9 @@ object BinaryCodec {
     /** Reads a 2-byte-prefixed blob, validating the prefix against remaining bytes. */
     private fun getBlob(buf: ByteBuffer, what: String): ByteArray {
         val len = getUnsignedShort(buf)
+        // Comparison direction is intentionally '>': rejects when declared length
+        // exceeds available bytes. getUnsignedShort uses '<' for the 2-byte prefix
+        // itself. Both directions are correct and consistent for their respective checks.
         if (len > buf.remaining()) {
             throw SerializationException(
                 "$what length $len exceeds ${buf.remaining()} remaining byte(s)",
