@@ -123,22 +123,28 @@ class RoutingTable(
     fun upsert(destination: DeviceId, nextHop: DeviceId, cost: Int): Boolean {
         require(cost >= 0) { "cost must be non-negative, was $cost" }
         val now = clock.nowMillis()
-        val existing = routes[destination]
-        // DoS cap: refuse brand-new destinations once the table is full; still allow
-        // updates to destinations we already track (live routes must keep refreshing).
-        if (existing == null && routes.size >= MAX_ROUTES) {
-            rejectedForCapacity++
-            return false
+        var accepted = false
+        routes.compute(destination) { _, existing ->
+            if (existing == null && routes.size >= MAX_ROUTES) {
+                // reject new destination past cap (size check inside compute is acceptable)
+                rejectedForCapacity++
+                null  // returning null removes/prevents insertion
+            } else {
+                val accept = when {
+                    existing == null -> true
+                    cost < existing.cost -> true
+                    nextHop == existing.nextHop -> true // refresh / re-advertise from same upstream
+                    else -> false // strictly worse via a different hop: keep the better one
+                }
+                if (accept) {
+                    accepted = true
+                    Route(destination, nextHop, cost, now)
+                } else {
+                    existing  // return unchanged existing (not accepted)
+                }
+            }
         }
-        val accept = when {
-            existing == null -> true
-            cost < existing.cost -> true
-            nextHop == existing.nextHop -> true // refresh / re-advertise from same upstream
-            else -> false // strictly worse via a different hop: keep the better one
-        }
-        if (!accept) return false
-        routes[destination] = Route(destination, nextHop, cost, now)
-        return true
+        return accepted
     }
 
     /**
