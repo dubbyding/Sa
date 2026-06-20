@@ -449,6 +449,11 @@ class MeshNode(
          * (excluding [selfId]) instead of being routed to a single next-hop. The sentinel is
          * placed in the packet's `destinationId` field so receivers can identify it as a
          * channel-addressed group packet.
+         *
+         * Collision probability: a real DeviceId (= first 8 bytes of SHA-256(publicKey)) could
+         * equal this sentinel with probability ~2^-64. This is non-exploitable — an attacker
+         * grinding their own key to match Long.MIN_VALUE would only self-broadcast their own
+         * traffic; no additional privilege is gained.
          */
         const val BROADCAST_DEVICE_ID: DeviceId = Long.MIN_VALUE
     }
