@@ -244,4 +244,34 @@ class PacketSignerTest {
                 .contentEquals(BinaryCodec.canonicalBytes(relayed)),
         )
     }
+
+    /**
+     * Fail-closed guarantee: when [PacketSigner.onUnexpected] hook itself throws an exception,
+     * [verify] must still return `false` and NOT propagate the hook's exception. This validates
+     * the documented "verify never throws" invariant even when observability infra fails.
+     */
+    @Test
+    fun verify_unexpectedHookThrows_stillReturnsFalse() {
+        // Generate an RSA public key — wrong algorithm for SHA256withECDSA → InvalidKeyException.
+        val rsaKey: PublicKey = KeyPairGenerator.getInstance("RSA").run {
+            initialize(2048)
+            generateKeyPair().public
+        }
+
+        val storeWithBadKey = PeerKeyStore()
+        injectKeyBypassingGate(storeWithBadKey, DEVICE_A, rsaKey)
+
+        val signer = PacketSigner(
+            keyManager = KeyManager.generate(),
+            peerKeyStore = storeWithBadKey,
+            onUnexpected = { throw RuntimeException("observability hook failure") },
+        )
+
+        val canonical = BinaryCodec.canonicalBytes(audioPacket(DEVICE_A, byteArrayOf(1, 2, 3), 5))
+        // Non-empty signature bytes — must reach the Signature.initVerify call.
+        // Must NOT throw even though onUnexpected throws.
+        val result = signer.verify(DEVICE_A, canonical, byteArrayOf(1, 2, 3, 4))
+
+        assertFalse("verify must return false even when onUnexpected hook throws", result)
+    }
 }
