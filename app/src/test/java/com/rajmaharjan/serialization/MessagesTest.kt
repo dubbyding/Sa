@@ -95,6 +95,7 @@ class MessagesTest {
             sourceId = 10L,
             destinationId = 20L,
             channelId = 5,
+            packetId = 42L,
             payload = payload,
             signature = signature,
             ttl = 4,
@@ -102,6 +103,7 @@ class MessagesTest {
         assertEquals(10L, p.sourceId)
         assertEquals(20L, p.destinationId)
         assertEquals(5, p.channelId)
+        assertEquals(42L, p.packetId)
         assertTrue(payload.contentEquals(p.payload))
         assertTrue(signature.contentEquals(p.signature))
         assertEquals(4, p.ttl)
@@ -109,36 +111,36 @@ class MessagesTest {
 
     @Test
     fun audioPacket_contentEquality_distinctByteArrayInstances() {
-        val a = AudioPacket(1L, 2L, 3, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 8)
-        val b = AudioPacket(1L, 2L, 3, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 8)
+        val a = AudioPacket(1L, 2L, 3, 10L, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 8)
+        val b = AudioPacket(1L, 2L, 3, 10L, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 8)
         assertEquals(a, b)
         assertEquals(a.hashCode(), b.hashCode())
     }
 
     @Test
     fun audioPacket_inequality_onPayloadContent() {
-        val a = AudioPacket(1L, 2L, 3, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 8)
-        val b = AudioPacket(1L, 2L, 3, byteArrayOf(1, 2, 9), byteArrayOf(4, 5), ttl = 8)
+        val a = AudioPacket(1L, 2L, 3, 10L, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 8)
+        val b = AudioPacket(1L, 2L, 3, 10L, byteArrayOf(1, 2, 9), byteArrayOf(4, 5), ttl = 8)
         assertNotEquals(a, b)
     }
 
     @Test
     fun audioPacket_inequality_onSignatureContent() {
-        val a = AudioPacket(1L, 2L, 3, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 8)
-        val b = AudioPacket(1L, 2L, 3, byteArrayOf(1, 2, 3), byteArrayOf(4, 6), ttl = 8)
+        val a = AudioPacket(1L, 2L, 3, 10L, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 8)
+        val b = AudioPacket(1L, 2L, 3, 10L, byteArrayOf(1, 2, 3), byteArrayOf(4, 6), ttl = 8)
         assertNotEquals(a, b)
     }
 
     @Test
     fun audioPacket_inequality_onTtl() {
-        val a = AudioPacket(1L, 2L, 3, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 8)
-        val b = AudioPacket(1L, 2L, 3, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 7)
+        val a = AudioPacket(1L, 2L, 3, 10L, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 8)
+        val b = AudioPacket(1L, 2L, 3, 10L, byteArrayOf(1, 2, 3), byteArrayOf(4, 5), ttl = 7)
         assertNotEquals(a, b)
     }
 
     @Test
     fun audioPacket_inequality_onScalarFields() {
-        val base = AudioPacket(1L, 2L, 3, byteArrayOf(1), byteArrayOf(2), ttl = 8)
+        val base = AudioPacket(1L, 2L, 3, 10L, byteArrayOf(1), byteArrayOf(2), ttl = 8)
         assertNotEquals(base, base.copy(sourceId = 99L))
         assertNotEquals(base, base.copy(destinationId = 99L))
         assertNotEquals(base, base.copy(channelId = 99))
@@ -146,8 +148,8 @@ class MessagesTest {
 
     @Test
     fun audioPacket_emptyByteArrays_areEqual() {
-        val a = AudioPacket(1L, 2L, 3, ByteArray(0), ByteArray(0), ttl = 1)
-        val b = AudioPacket(1L, 2L, 3, ByteArray(0), ByteArray(0), ttl = 1)
+        val a = AudioPacket(1L, 2L, 3, 10L, ByteArray(0), ByteArray(0), ttl = 1)
+        val b = AudioPacket(1L, 2L, 3, 10L, ByteArray(0), ByteArray(0), ttl = 1)
         assertEquals(a, b)
         assertEquals(a.hashCode(), b.hashCode())
     }
@@ -228,7 +230,7 @@ class MessagesTest {
     fun audioPacket_copyTtl_sharesPayloadAndSignatureReferences() {
         val payload = byteArrayOf(1, 2, 3)
         val signature = byteArrayOf(9, 8)
-        val original = AudioPacket(1L, 2L, 3, payload, signature, ttl = 8)
+        val original = AudioPacket(1L, 2L, 3, 10L, payload, signature, ttl = 8)
         val relayed = original.copy(ttl = original.ttl - 1)
         assertEquals(7, relayed.ttl)
         assertTrue(original.payload === relayed.payload)

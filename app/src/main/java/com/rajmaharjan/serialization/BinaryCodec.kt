@@ -52,7 +52,7 @@ import java.nio.ByteOrder
  * - **ROUTING** (`RoutingAnnouncement`): `senderId(8) | sequenceNumber(4) |
  *   neighbourCount(2) | count × { neighbourId(8) | cost(4) }`.
  * - **AUDIO** (`AudioPacket`): `sourceId(8) | destinationId(8) | channelId(4) |
- *   ttl(1) | payloadLen(2) | payload | signatureLen(2) | signature`.
+ *   packetId(8) | ttl(1) | payloadLen(2) | payload | signatureLen(2) | signature`.
  * - **ACK** (`AckPacket`): `senderId(8) | packetId(8) | status(1)`.
  * - **PAIRING** (`PairingPacket`): `deviceId(8) | publicKeyLen(2) | publicKey`.
  *
@@ -60,8 +60,8 @@ import java.nio.ByteOrder
  *
  * [canonicalBytes] for an [AudioPacket] is the signed region **excluding** the
  * `signature` field **and** the mutable `ttl`: `sourceId(8) | destinationId(8) |
- * channelId(4) | payloadLen(2) | payload`. This is what T3 signs/verifies; ttl is
- * decremented per relay hop, so signing it would break relay signature
+ * channelId(4) | packetId(8) | payloadLen(2) | payload`. This is what T3 signs/verifies;
+ * ttl is decremented per relay hop, so signing it would break relay signature
  * pass-through (AC-19). It carries no message-type tag — it is an input to
  * signing, not a transmittable frame.
  */
@@ -129,7 +129,7 @@ object BinaryCodec {
         requireTtlInRange(msg.ttl)
         requireBlobLength(msg.payload.size, "payload")
         requireBlobLength(msg.signature.size, "signature")
-        val size = 1 + 8 + 8 + 4 + 1 +
+        val size = 1 + 8 + 8 + 4 + 8 + 1 +
             LENGTH_PREFIX_WIDTH + msg.payload.size +
             LENGTH_PREFIX_WIDTH + msg.signature.size
         val buf = newBuffer(size)
@@ -137,6 +137,7 @@ object BinaryCodec {
         buf.putLong(msg.sourceId)
         buf.putLong(msg.destinationId)
         buf.putInt(msg.channelId)
+        buf.putLong(msg.packetId)
         buf.put(msg.ttl.toByte())
         putBlob(buf, msg.payload)
         putBlob(buf, msg.signature)
@@ -170,21 +171,24 @@ object BinaryCodec {
     /**
      * The canonical byte sequence T3 signs/verifies for an [AudioPacket].
      *
-     * Layout: `sourceId(8) | destinationId(8) | channelId(4) | payloadLen(2) |
-     * payload`. Deliberately **excludes** `signature` and the mutable `ttl`
-     * (T1 warning 2 / PLAN §10): relays decrement ttl and pass the signature
-     * through unchanged, so neither may be inside the signed region (AC-19).
+     * Layout: `sourceId(8) | destinationId(8) | channelId(4) | packetId(8) |
+     * payloadLen(2) | payload`. Deliberately **excludes** `signature` and the
+     * mutable `ttl` (T1 warning 2 / PLAN §10): relays decrement ttl and pass the
+     * signature through unchanged, so neither may be inside the signed region
+     * (AC-19). `packetId` is included so it is authentication-bound and cannot be
+     * altered by a relay without invalidating the signature.
      *
      * Reads [AudioPacket.payload] without mutating it (read-only ByteArray
      * contract).
      */
     fun canonicalBytes(audio: AudioPacket): ByteArray {
         requireBlobLength(audio.payload.size, "payload")
-        val size = 8 + 8 + 4 + LENGTH_PREFIX_WIDTH + audio.payload.size
+        val size = 8 + 8 + 4 + 8 + LENGTH_PREFIX_WIDTH + audio.payload.size
         val buf = newBuffer(size)
         buf.putLong(audio.sourceId)
         buf.putLong(audio.destinationId)
         buf.putInt(audio.channelId)
+        buf.putLong(audio.packetId)
         putBlob(buf, audio.payload)
         return buf.array()
     }
@@ -247,10 +251,11 @@ object BinaryCodec {
         val sourceId = buf.long
         val destinationId = buf.long
         val channelId = buf.int
+        val packetId = buf.long
         val ttl = buf.get().toInt() and 0xFF
         val payload = getBlob(buf, "payload")
         val signature = getBlob(buf, "signature")
-        AudioPacket(sourceId, destinationId, channelId, payload, signature, ttl)
+        AudioPacket(sourceId, destinationId, channelId, packetId, payload, signature, ttl)
     }
 
     private fun decodeAck(buf: ByteBuffer): AckPacket = wrap {

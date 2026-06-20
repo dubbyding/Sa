@@ -92,6 +92,7 @@ class PeerKeyStoreTest {
             sourceId = DEVICE_A,
             destinationId = DEVICE_B,
             channelId = 42,
+            packetId = 0L,
             payload = byteArrayOf(1, 2, 3),
             signature = ByteArray(0),
             ttl = 8,

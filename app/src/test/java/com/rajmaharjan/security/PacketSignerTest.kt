@@ -31,6 +31,7 @@ class PacketSignerTest {
             sourceId = sourceId,
             destinationId = DEVICE_B,
             channelId = 42,
+            packetId = 0L,
             payload = payload,
             signature = ByteArray(0),
             ttl = ttl,
