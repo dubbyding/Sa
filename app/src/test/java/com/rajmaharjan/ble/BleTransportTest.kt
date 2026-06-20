@@ -465,6 +465,47 @@ class BleTransportTest {
         assertNull(DeviceIdAdvertiseCodec.decodeDeviceId(ByteArray(Long.SIZE_BYTES - 1)))
     }
 
+    // ---- Fix 3: ScanState idempotent scan flag (mirrors BleAdvertiser pattern) ------------
+    //
+    // ScanState is a platform-free state holder (no Android imports), so it is directly
+    // JVM-unit-testable. These tests assert the same idempotency contract BleAdvertiser has:
+    // start() returns true only on transition stopped→scanning; stop() only on scanning→stopped.
+    // A double-start or double-stop is a no-op and returns false, preventing Android's
+    // "scanning too frequently" throttle from being triggered by redundant startScan calls.
+
+    @Test
+    fun `ScanState start and stop are idempotent`() {
+        val state = ScanState()
+        assertFalse(state.isScanning)
+
+        assertTrue("first start transitions stopped→scanning", state.start())
+        assertTrue(state.isScanning)
+        assertFalse("second start is a no-op (idempotent)", state.start())
+        assertTrue("still scanning after redundant start", state.isScanning)
+
+        assertTrue("first stop transitions scanning→stopped", state.stop())
+        assertFalse(state.isScanning)
+        assertFalse("second stop is a no-op (idempotent)", state.stop())
+        assertFalse("still stopped after redundant stop", state.isScanning)
+    }
+
+    @Test
+    fun `ScanState start after stop re-enables scanning`() {
+        val state = ScanState()
+        state.start()
+        state.stop()
+
+        assertTrue("start after stop transitions back to scanning", state.start())
+        assertTrue(state.isScanning)
+    }
+
+    @Test
+    fun `ScanState stop without prior start is a no-op`() {
+        val state = ScanState()
+        assertFalse("stop on fresh state is a no-op", state.stop())
+        assertFalse(state.isScanning)
+    }
+
     // ---- Reconnect to a known peer does not re-bond ----
 
     @Test
