@@ -221,4 +221,41 @@ class RoutingTableTest {
         assertTrue(table.removeRoutesVia(99L).isEmpty())
         assertEquals(2L, table.nextHop(3L))
     }
+
+    // ---- Fix 1: ConcurrentHashMap — parallel upsert/prune/read must not throw ----
+
+    @Test
+    fun concurrency_parallelUpsertPruneNextHop_noExceptionConsistentResult() {
+        val clock = MutableClock(t = 0L)
+        val table = RoutingTable(clock, expiryWindowMillis = 500L)
+        val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val threads = mutableListOf<Thread>()
+
+        // writer: upsert many destinations concurrently
+        repeat(4) { t ->
+            threads += Thread {
+                try {
+                    repeat(200) { i ->
+                        table.upsert(destination = (t * 1000L + i), nextHop = 1L, cost = 1)
+                    }
+                } catch (e: Throwable) { errors.add(e) }
+            }
+        }
+        // pruner: prune while upserts run (clock at 0, so nothing actually expires — just tests safety)
+        threads += Thread {
+            try { repeat(100) { table.pruneExpired() } }
+            catch (e: Throwable) { errors.add(e) }
+        }
+        // reader: nextHop while upserts run
+        threads += Thread {
+            try { repeat(200) { table.nextHop(42L) } }
+            catch (e: Throwable) { errors.add(e) }
+        }
+
+        threads.forEach(Thread::start)
+        threads.forEach { it.join(5_000L) }
+
+        assertTrue("no concurrent exceptions: $errors", errors.isEmpty())
+        assertTrue(table.size() > 0) // at least some upserts landed
+    }
 }

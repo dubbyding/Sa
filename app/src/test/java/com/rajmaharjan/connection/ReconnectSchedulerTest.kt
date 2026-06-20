@@ -358,6 +358,71 @@ class ReconnectSchedulerTest {
         assertThrows { scheduler(clock, action, attempts = 0) }
     }
 
+    // ---- Fix 2: pump() many simultaneously-due peers — no ConcurrentModificationException ----
+
+    @Test
+    fun `pump with many simultaneously due peers fires all and does not throw`() {
+        val clock = FakeClock(0)
+        val action = RecordingAction()
+        val s = scheduler(clock, action, base = 1_000L, max = 30_000L, attempts = 5)
+
+        // Schedule 50 peers all due at t=1000
+        val peerIds = (1L..50L).toList()
+        peerIds.forEach { id -> s.onDisconnected(id) }
+
+        clock.t = 1_000L
+        val fired = s.pump() // would throw ConcurrentModificationException before fix
+
+        assertEquals("all 50 peers must fire", 50, fired.size)
+        assertEquals("all 50 peers must have attempted", 50, action.attempts.size)
+        // all peers scheduled for next backoff attempt
+        peerIds.forEach { id ->
+            assertFalse("peer $id must not have given up", s.state(id)!!.gaveUp)
+            assertEquals("peer $id made 1 attempt", 1, s.state(id)!!.attemptsMade)
+        }
+    }
+
+    // ---- Fix 4: jitter parameter shifts due time ----
+
+    @Test
+    fun `jitter shifts due time into expected band`() {
+        val clock = FakeClock(0)
+        val action = RecordingAction()
+        var jitterValue = 0L // controlled externally for determinism
+        val s = ReconnectScheduler(
+            clock = clock,
+            action = action,
+            baseDelayMillis = 1_000L,
+            maxDelayMillis = 30_000L,
+            maxAttempts = 5,
+            jitter = { jitterValue },
+        )
+
+        s.onDisconnected(peerA)
+        clock.t = 1_000L
+        jitterValue = 300L
+        s.pump()
+
+        // nextDueMillis = now(1000) + backoffFor(1)=2000 + jitter(300) = 3300
+        val nextDue = s.state(peerA)!!.nextDueMillis
+        assertTrue("due time must be >= base+jitter", nextDue >= 3_300L)
+        assertTrue("due time must be = base+jitter with fixed jitter", nextDue <= 3_300L)
+    }
+
+    @Test
+    fun `jitter default zero keeps existing test behavior unchanged`() {
+        // A scheduler with no jitter param should use { 0L } default — same as existing tests.
+        val clock = FakeClock(0)
+        val action = RecordingAction()
+        val s = scheduler(clock, action, base = 1_000L, max = 30_000L, attempts = 5)
+
+        s.onDisconnected(peerA)
+        clock.t = 1_000L
+        s.pump()
+        // first backoff after attempt 1: base*2=2000, jitter=0, now=1000 => nextDue=3000
+        assertEquals(3_000L, s.state(peerA)!!.nextDueMillis)
+    }
+
     // --- tiny local helpers (avoid extra imports) ---
 
     private fun assertNotNull(value: Any?) = assertTrue(value != null)

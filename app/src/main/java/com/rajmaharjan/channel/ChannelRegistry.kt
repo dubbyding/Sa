@@ -65,18 +65,37 @@ class ChannelRegistry {
     private val kinds = ConcurrentHashMap<ChannelId, ChannelKind>()
 
     /**
+     * Count of [declareGroup]/[declarePrivate] calls refused because [kinds] was at
+     * [MAX_CHANNELS] and the channel id was new. Observability only — exposed via
+     * [rejectedForCapacityCount] so the owner can surface a metric.
+     */
+    @Volatile private var rejectedForCapacity: Long = 0L
+
+    /**
      * Records [channelId] as a group channel. Idempotent; overwrites any prior kind for
      * the same id (a channel's kind is expected to be stable, but re-declaring is safe).
+     * Refuses to add a *new* channel id once [MAX_CHANNELS] distinct channels are registered
+     * (DoS cap); updates to existing ids always succeed.
      */
     fun declareGroup(channelId: ChannelId) {
+        if (!kinds.containsKey(channelId) && kinds.size >= MAX_CHANNELS) {
+            rejectedForCapacity++
+            return
+        }
         kinds[channelId] = ChannelKind.Group
     }
 
     /**
      * Records [channelId] as a private channel addressed to [destinationId] — the only
      * device permitted to play its packets. Idempotent; overwrites any prior kind.
+     * Refuses to add a *new* channel id once [MAX_CHANNELS] distinct channels are registered
+     * (DoS cap); updates to existing ids always succeed.
      */
     fun declarePrivate(channelId: ChannelId, destinationId: DeviceId) {
+        if (!kinds.containsKey(channelId) && kinds.size >= MAX_CHANNELS) {
+            rejectedForCapacity++
+            return
+        }
         kinds[channelId] = ChannelKind.Private(destinationId)
     }
 
@@ -99,4 +118,20 @@ class ChannelRegistry {
      * must fail safe (relay/drop, never play) — see [PlayRelayDecider].
      */
     fun kindOf(channelId: ChannelId): ChannelKind? = kinds[channelId]
+
+    /**
+     * Number of [declareGroup]/[declarePrivate] calls dropped because the registry was
+     * full ([MAX_CHANNELS]) and the channel id was new. Lets the owner observe DoS-cap
+     * activity rather than having the cap silently swallow declarations.
+     */
+    fun rejectedForCapacityCount(): Long = rejectedForCapacity
+
+    companion object {
+        /**
+         * Maximum number of distinct channel ids the registry will hold. Caps memory so
+         * an attacker cannot flood the unbounded map with fake channel ids (DoS). Updates
+         * to existing channel ids always succeed once full.
+         */
+        const val MAX_CHANNELS: Int = 256
+    }
 }

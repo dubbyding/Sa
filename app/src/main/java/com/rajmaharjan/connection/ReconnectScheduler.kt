@@ -75,6 +75,16 @@ class ReconnectScheduler(
     private val baseDelayMillis: Long = DEFAULT_BASE_DELAY_MILLIS,
     private val maxDelayMillis: Long = DEFAULT_MAX_DELAY_MILLIS,
     private val maxAttempts: Int = DEFAULT_MAX_ATTEMPTS,
+    /**
+     * Optional random jitter added to each computed backoff delay (non-negative millis).
+     * Defaults to `{ 0L }` so existing callers are unaffected. Supply a lambda that
+     * returns a random value in some range (e.g. `{ Random.nextLong(0, 500) }`) to
+     * spread reconnect storms when many peers drop simultaneously.
+     *
+     * **Precondition:** the returned value must be `>= 0`. A negative jitter would
+     * violate [saturatedAdd]'s precondition and is rejected at call time.
+     */
+    private val jitter: () -> Long = { 0L },
 ) {
     init {
         require(baseDelayMillis > 0) { "baseDelayMillis must be > 0 (was $baseDelayMillis)" }
@@ -145,7 +155,8 @@ class ReconnectScheduler(
     fun pump(): Set<DeviceId> {
         val now = clock.nowMillis()
         val fired = LinkedHashSet<DeviceId>()
-        for ((deviceId, state) in states.entries) {
+        val updates = LinkedHashMap<DeviceId, ReconnectState>()
+        for ((deviceId, state) in states.entries.toList()) {  // snapshot to avoid CME
             if (state.gaveUp) continue
             if (state.nextDueMillis > now) continue
 
@@ -153,15 +164,16 @@ class ReconnectScheduler(
             fired.add(deviceId)
 
             val attemptsMade = state.attemptsMade + 1
-            states[deviceId] = if (attemptsMade >= maxAttempts) {
+            updates[deviceId] = if (attemptsMade >= maxAttempts) {
                 state.copy(attemptsMade = attemptsMade, gaveUp = true)
             } else {
                 state.copy(
                     attemptsMade = attemptsMade,
-                    nextDueMillis = saturatedAdd(now, backoffFor(attemptsMade)),
+                    nextDueMillis = saturatedAdd(now, backoffFor(attemptsMade) + jitter()),
                 )
             }
         }
+        states.putAll(updates)  // apply mutations after iteration
         return fired
     }
 
@@ -194,8 +206,10 @@ class ReconnectScheduler(
      * *true* positive overflow (`a + b > Long.MAX_VALUE`), never the sign of the sum — a
      * negative `a` with a non-negative `b` is a perfectly valid, non-overflowing result.
      */
-    private fun saturatedAdd(a: Long, b: Long): Long =
-        if (b >= 0 && a > Long.MAX_VALUE - b) Long.MAX_VALUE else a + b
+    private fun saturatedAdd(a: Long, b: Long): Long {
+        require(b >= 0) { "saturatedAdd: b must be >= 0 (was $b)" }
+        return if (a > Long.MAX_VALUE - b) Long.MAX_VALUE else a + b
+    }
 
     companion object {
         /** Default first-attempt / base backoff delay: 1s. */

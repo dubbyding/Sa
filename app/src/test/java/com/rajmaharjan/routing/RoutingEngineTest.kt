@@ -371,4 +371,110 @@ class RoutingEngineTest {
         assertEquals(setOf(3L, 4L, 5L), removed)
         assertEquals(0, table.size())
     }
+
+    // ---- Fix 3: split-horizon — own-sourced and loop-back drops ----
+
+    @Test
+    fun splitHorizon_ownSourcedPacket_isDropped() {
+        val table = RoutingTable(MutableClock(), 30_000L)
+        val eng = RoutingEngine(selfId = 2L, table, FakeCostSource())
+        table.upsert(destination = 3L, nextHop = 3L, cost = 1)
+        // packet.sourceId == selfId (2L) — should be dropped even with valid route and TTL
+        val packet = audio(dest = 3L, ttl = 5, source = 2L)
+        assertEquals(RelayDecision.Drop(DropReason.SPLIT_HORIZON), eng.relay(packet))
+    }
+
+    @Test
+    fun splitHorizon_nextHopEqualsArrivalLink_isDropped() {
+        val table = RoutingTable(MutableClock(), 30_000L)
+        val eng = RoutingEngine(selfId = 2L, table, FakeCostSource())
+        table.upsert(destination = 3L, nextHop = 5L, cost = 1)
+        val packet = audio(dest = 3L, ttl = 5, source = 1L)
+        // arrivalLink == nextHop (5L) — would loop back on same link
+        assertEquals(RelayDecision.Drop(DropReason.SPLIT_HORIZON), eng.relay(packet, arrivalLink = 5L))
+    }
+
+    @Test
+    fun splitHorizon_differentArrivalLink_isForwarded() {
+        val table = RoutingTable(MutableClock(), 30_000L)
+        val eng = RoutingEngine(selfId = 2L, table, FakeCostSource())
+        table.upsert(destination = 3L, nextHop = 5L, cost = 1)
+        val packet = audio(dest = 3L, ttl = 5, source = 1L)
+        // arrivalLink != nextHop — forward normally
+        val decision = eng.relay(packet, arrivalLink = 4L)
+        assertTrue(decision is RelayDecision.Forward)
+        assertEquals(5L, (decision as RelayDecision.Forward).nextHop)
+    }
+
+    @Test
+    fun splitHorizon_noArrivalLink_forwardsNormally() {
+        // backward compat: null arrivalLink (default) should not trigger split-horizon
+        val table = RoutingTable(MutableClock(), 30_000L)
+        val eng = RoutingEngine(selfId = 2L, table, FakeCostSource())
+        table.upsert(destination = 3L, nextHop = 3L, cost = 1)
+        val packet = audio(dest = 3L, ttl = 5, source = 1L)
+        assertTrue(eng.relay(packet) is RelayDecision.Forward)
+    }
+
+    // ---- Fix 5: sequence number staleness rejection ----
+
+    @Test
+    fun seqNum_staleAnnouncementRejected() {
+        val table = RoutingTable(MutableClock(), 30_000L)
+        val eng = RoutingEngine(2L, table, FakeCostSource(default = 1))
+
+        // seq=5 is accepted
+        val ann1 = RoutingAnnouncement.of(senderId = 3L, sequenceNumber = 5, neighbours = listOf(Neighbour(4L, 1)))
+        assertTrue(eng.applyAnnouncement(ann1).isNotEmpty())
+
+        // seq=4 (older) is rejected
+        val ann2 = RoutingAnnouncement.of(senderId = 3L, sequenceNumber = 4, neighbours = listOf(Neighbour(4L, 1)))
+        assertTrue("stale seq must be rejected", eng.applyAnnouncement(ann2).isEmpty())
+    }
+
+    @Test
+    fun seqNum_sameSeqRejected() {
+        val table = RoutingTable(MutableClock(), 30_000L)
+        val eng = RoutingEngine(2L, table, FakeCostSource(default = 1))
+
+        val ann = RoutingAnnouncement.of(senderId = 3L, sequenceNumber = 7, neighbours = listOf(Neighbour(4L, 1)))
+        eng.applyAnnouncement(ann)
+        // same seq replay rejected
+        assertTrue("same seq replay must be rejected", eng.applyAnnouncement(ann).isEmpty())
+    }
+
+    @Test
+    fun seqNum_newerSeqAccepted() {
+        val table = RoutingTable(MutableClock(), 30_000L)
+        val eng = RoutingEngine(2L, table, FakeCostSource(default = 1))
+
+        val ann1 = RoutingAnnouncement.of(senderId = 3L, sequenceNumber = 1, neighbours = listOf(Neighbour(4L, 1)))
+        eng.applyAnnouncement(ann1)
+
+        val ann2 = RoutingAnnouncement.of(senderId = 3L, sequenceNumber = 2, neighbours = listOf(Neighbour(4L, 1)))
+        assertTrue("newer seq must be accepted", eng.applyAnnouncement(ann2).isNotEmpty())
+    }
+
+    @Test
+    fun seqNum_wrapAroundAccepted() {
+        val table = RoutingTable(MutableClock(), 30_000L)
+        val eng = RoutingEngine(2L, table, FakeCostSource(default = 1))
+
+        // last seen = Int.MAX_VALUE, new seq wraps to 0 — should be accepted
+        val ann1 = RoutingAnnouncement.of(senderId = 3L, sequenceNumber = Int.MAX_VALUE, neighbours = listOf(Neighbour(4L, 1)))
+        eng.applyAnnouncement(ann1)
+
+        val ann2 = RoutingAnnouncement.of(senderId = 3L, sequenceNumber = 0, neighbours = listOf(Neighbour(4L, 1)))
+        assertTrue("seq wrap from MAX_VALUE to 0 must be accepted", eng.applyAnnouncement(ann2).isNotEmpty())
+    }
+
+    @Test
+    fun seqNum_firstAnnouncementFromNewSender_alwaysAccepted() {
+        val table = RoutingTable(MutableClock(), 30_000L)
+        val eng = RoutingEngine(2L, table, FakeCostSource(default = 1))
+
+        // Any seq from a new sender (no history) is always accepted
+        val ann = RoutingAnnouncement.of(senderId = 9L, sequenceNumber = 999, neighbours = listOf(Neighbour(4L, 1)))
+        assertTrue("first announcement from new sender must be accepted", eng.applyAnnouncement(ann).isNotEmpty())
+    }
 }
