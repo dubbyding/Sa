@@ -29,6 +29,8 @@ import com.rajmaharjan.connection.ConnectionEventSource
 import com.rajmaharjan.connection.MonotonicClock
 import com.rajmaharjan.routing.Clock
 import com.rajmaharjan.serialization.DeviceId
+import com.rajmaharjan.ui.bridge.MeshStateBus
+import com.rajmaharjan.ui.viewmodel.StateMappers
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineDispatcher
@@ -122,6 +124,27 @@ class MeshForegroundService : Service() {
      * not block the main looper.
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Control actions (stop / PTT) are additive UI-control hooks that DO NOT promote or
+        // re-promote the service: handle them before the permission/promotion path so the
+        // fail-closed re-check + start/stop ordering below is reached only by the start path.
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_PTT_DOWN -> {
+                // PTT control signal: forwarded to the assembly's transmit flag off the main
+                // thread (non-blocking). The FROZEN capture pump is unchanged.
+                meshScope.launch { assembly?.setTransmitting(true) }
+                return START_STICKY
+            }
+            ACTION_PTT_UP -> {
+                meshScope.launch { assembly?.setTransmitting(false) }
+                return START_STICKY
+            }
+            else -> Unit // start path (null action / explicit start) falls through unchanged.
+        }
+
         val permissions = PermissionGate(
             isGranted = { perm ->
                 ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
@@ -131,6 +154,7 @@ class MeshForegroundService : Service() {
         // grant is missing at promotion time (e.g. OS-restarted sticky service after the user
         // revoked the mic permission). Fail safe: do not promote, stop instead of crashing.
         if (!permissions.hasAllRequiredPermissions()) {
+            MeshStateBus.publishServicePhase(StateMappers.ServicePhase.Error("Permissions required"))
             stopSelf()
             return START_NOT_STICKY
         }
@@ -141,9 +165,13 @@ class MeshForegroundService : Service() {
         val btManager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         if (btManager?.adapter == null) {
             android.util.Log.w(TAG, "BT adapter unavailable; stopping")
+            MeshStateBus.publishServicePhase(StateMappers.ServicePhase.Error("Bluetooth unavailable"))
             stopSelf()
             return START_NOT_STICKY
         }
+
+        // Additive UI-state publish: the mesh is being promoted/assembled (Starting → Running).
+        MeshStateBus.publishServicePhase(StateMappers.ServicePhase.Starting)
 
         ServiceCompat.startForeground(
             this,
@@ -214,9 +242,14 @@ class MeshForegroundService : Service() {
             onDrop = { drop ->
                 android.util.Log.i(TAG, "drop: ${drop.reason} ${drop.detail}")
             },
+            // Additive UI-state publisher (T3): the assembly tees its EXISTING ConnectionEvent
+            // listener + pairing sink + declared channels into the bus. Observation only — it
+            // does NOT alter protocol, security, ordering, or the capture pump.
+            statePublisher = MeshStateBus,
         )
         assembly = built
         built.start()
+        MeshStateBus.publishServicePhase(StateMappers.ServicePhase.Running)
     }
 
     /** Stop the mesh collaborators (transport, GATT server, capture, playback). Idempotent. */
@@ -227,6 +260,10 @@ class MeshForegroundService : Service() {
             if (it.isHeld) it.release()
         }
         wakeLock = null
+        // Additive UI-state publish: clear all UI state (drops the subscription action + peers)
+        // and mark the service stopped so nothing leaks across sessions (R7).
+        MeshStateBus.reset()
+        MeshStateBus.publishServicePhase(StateMappers.ServicePhase.Stopped)
     }
 
     /**
@@ -445,7 +482,16 @@ class MeshForegroundService : Service() {
         }
     }
 
-    private companion object {
+    companion object {
+        /** Explicit-`Intent` action: stop the running mesh service (UI overflow "Stop intercom"). */
+        const val ACTION_STOP = "com.rajmaharjan.action.STOP"
+
+        /** Explicit-`Intent` action: PTT pressed (begin transmit). Non-blocking control signal. */
+        const val ACTION_PTT_DOWN = "com.rajmaharjan.action.PTT_DOWN"
+
+        /** Explicit-`Intent` action: PTT released (end transmit). Non-blocking control signal. */
+        const val ACTION_PTT_UP = "com.rajmaharjan.action.PTT_UP"
+
         const val NOTIFICATION_CHANNEL_ID = "mesh_intercom"
         const val NOTIFICATION_ID = 1001
         const val TAG = "MeshForegroundService"
