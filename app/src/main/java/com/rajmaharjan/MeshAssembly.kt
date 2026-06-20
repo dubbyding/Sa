@@ -216,7 +216,13 @@ class MeshAssembly(
         val engine = RoutingEngine(selfId = selfId, table = routingTable, costSource = registry)
         routingEngine = engine
 
-        val channelRegistry = ChannelRegistry().apply { declareGroup(defaultChannelId) }
+        // Subscribe to the default channel so this node plays received group audio, not just
+        // relays it. Without subscribe(), PlayRelayDecider.decide() returns Relay-only for a
+        // group channel the node is not subscribed to, and no audio ever plays locally.
+        val channelRegistry = ChannelRegistry().apply {
+            declareGroup(defaultChannelId)
+            subscribe(defaultChannelId)
+        }
         val playRelayDecider = PlayRelayDecider(channelRegistry)
 
         // Security graph: signer over this node's key, store, bond-gated pairing authority.
@@ -338,12 +344,18 @@ class MeshAssembly(
                 // races with teardown.
                 if (!started) return@launch
                 if (permissions.hasAudioPermission()) {
-                    node.captureAndSend(
-                        destinationId = MeshNode.BROADCAST_DEVICE_ID, // flood to all connected peers
-                        channelId = defaultChannelId,
-                        ttl = defaultTtl,
-                        connectedPeers = registry.connectedPeers(),
-                    )
+                    // runCatching guards the stop-window race: stop() sets started=false and
+                    // calls keyManager.destroy() (nulls the keypair) while this tick may be
+                    // mid-sign() on a Dispatchers.Default thread. A dropped capture tick during
+                    // shutdown is non-fatal — the pump already tolerates dropouts.
+                    runCatching {
+                        node.captureAndSend(
+                            destinationId = MeshNode.BROADCAST_DEVICE_ID, // flood to all connected peers
+                            channelId = defaultChannelId,
+                            ttl = defaultTtl,
+                            connectedPeers = registry.connectedPeers(),
+                        )
+                    }
                 } else {
                     delay(capturePeriodMillis) // yield while audio grant absent; avoid tight spin
                 }

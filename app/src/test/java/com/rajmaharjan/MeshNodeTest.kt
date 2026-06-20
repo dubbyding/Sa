@@ -5,6 +5,7 @@ import com.rajmaharjan.audio.AudioPipeline
 import com.rajmaharjan.audio.AudioPlayback
 import com.rajmaharjan.audio.PassThroughCodec
 import com.rajmaharjan.audio.PlaybackGate
+import com.rajmaharjan.MeshAssembly
 import com.rajmaharjan.channel.ChannelRegistry
 import com.rajmaharjan.channel.PlayRelayDecider
 import com.rajmaharjan.routing.Clock
@@ -671,6 +672,77 @@ class MeshNodeTest {
 
         assertEquals("broadcast packet played exactly once (dedup by packetId)", 1, playback.played.size)
         assertEquals(1, drops.count { it.reason == MeshNode.DropReason.REPLAY })
+    }
+
+    // =====================================================================
+    // I1 PLAY-PATH — subscription is required for received broadcast audio to play
+    //
+    // Root cause: MeshAssembly.start() previously called declareGroup(MeshAssembly.DEFAULT_CHANNEL_ID) but
+    // NOT subscribe(MeshAssembly.DEFAULT_CHANNEL_ID). PlayRelayDecider.decide() returns Relay-only for a
+    // group channel the node is not subscribed to, so every inbound group packet was
+    // silently relayed (or dropped when there was no relay route) and never played locally.
+    // Fix: MeshAssembly.start() now calls both declareGroup AND subscribe.
+    //
+    // This pair of tests proves subscription is required AND is now sufficient:
+    // (a) declareGroup-only → DOES NOT play;
+    // (b) declareGroup + subscribe → DOES play.
+    // =====================================================================
+
+    @Test
+    fun `I1 group channel without subscribe does NOT play received broadcast audio`() {
+        // Reproduce the pre-fix wiring: declareGroup but NO subscribe.
+        val src = identity()
+        val store = PeerKeyStore().also { installKey(it, src) }
+        val channel = ChannelRegistry().apply { declareGroup(MeshAssembly.DEFAULT_CHANNEL_ID) } // subscribe() NOT called
+        val link = FakeLink()
+        val playback = FakePlayback()
+        val drops = CopyOnWriteArrayList<MeshNode.DropEvent>()
+        val node = buildNode(channel, store, mutableSetOf(), link, playback, drops = drops)
+
+        // A broadcast group packet on the default channel — the kind the capture pump sends.
+        val pkt = signedAudio(
+            src,
+            dest = MeshNode.BROADCAST_DEVICE_ID,
+            channel = MeshAssembly.DEFAULT_CHANNEL_ID,
+            ttl = 5,
+            payload = byteArrayOf(1, 2, 3),
+            packetId = 1001L,
+        )
+        node.onInbound(BinaryCodec.encode(pkt))
+
+        // Without subscribe the decider returns Relay-only (or Drop); it must never play.
+        assertTrue(
+            "a node that only declareGroup (no subscribe) must NOT play received group audio",
+            playback.played.isEmpty(),
+        )
+    }
+
+    @Test
+    fun `I1 group channel with declareGroup AND subscribe PLAYS received broadcast audio`() {
+        // Reproduce the post-fix wiring: declareGroup + subscribe (what MeshAssembly now does).
+        val src = identity()
+        val store = PeerKeyStore().also { installKey(it, src) }
+        val channel = ChannelRegistry().apply { declareGroup(MeshAssembly.DEFAULT_CHANNEL_ID); subscribe(MeshAssembly.DEFAULT_CHANNEL_ID) }
+        val link = FakeLink()
+        val playback = FakePlayback()
+        val node = buildNode(channel, store, mutableSetOf(), link, playback)
+
+        // Same broadcast group packet.
+        val pkt = signedAudio(
+            src,
+            dest = MeshNode.BROADCAST_DEVICE_ID,
+            channel = MeshAssembly.DEFAULT_CHANNEL_ID,
+            ttl = 5,
+            payload = byteArrayOf(4, 5, 6),
+            packetId = 1002L,
+        )
+        node.onInbound(BinaryCodec.encode(pkt))
+
+        assertEquals(
+            "a node that declareGroup + subscribe MUST play received group audio",
+            1,
+            playback.played.size,
+        )
     }
 
     // ---- helper: install a route the node will use for relay/outbound ----
