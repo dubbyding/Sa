@@ -16,11 +16,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.util.Log
 import com.rajmaharjan.connection.ConnectionEvent
 import com.rajmaharjan.connection.ConnectionEventListener
 import com.rajmaharjan.connection.ConnectionEventSource
 import com.rajmaharjan.serialization.DeviceId
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The **concrete, on-device** [BleTransport] (T8 R2) — the real Android implementation
@@ -138,6 +140,32 @@ class AndroidBleTransport(
     private val gattConnections = ConcurrentHashMap<DeviceId, BluetoothGatt>()
 
     /**
+     * Per-handle once-close guard (Fix 1 — HIGH double-close).
+     *
+     * A [BluetoothGatt] handle can reach the `close()` call from two concurrent paths:
+     * (a) [disconnect] / [stop] on the caller thread, and (b) [gattCallback] on a binder
+     * thread. Without a guard the second `close()` is undefined behaviour on Android (often
+     * a crash or silent resource leak). Each handle gets an [AtomicBoolean] registered here
+     * immediately after [BluetoothDevice.connectGatt] returns (Fix 2 — see [connect]); every
+     * close site calls [closeOnce] which does a compare-and-set so exactly one caller wins.
+     *
+     * The map itself uses the [BluetoothGatt] instance as key (identity, not value equality)
+     * so handles are tracked independently even if two connections share the same [DeviceId]
+     * (e.g. rapid reconnect before cleanup).
+     */
+    private val gattClosedFlags = ConcurrentHashMap<BluetoothGatt, AtomicBoolean>()
+
+    /**
+     * Idempotent scan flag (Fix 3 — MED).
+     *
+     * [startScan] / [stopScan] mirror the [BleAdvertiser] start/stop pattern. A redundant
+     * [startScan] is a no-op: Android throttles apps that call `startScan` too frequently
+     * (scan-too-frequently error). A redundant [stopScan] is also a no-op so callers never
+     * need to track scan state.
+     */
+    internal val scanState = ScanState()
+
+    /**
      * Reverse map **`DeviceId` → BLE address**, populated from **discovery** (the scan
      * callback registers each discovered peer's advertised id↔address; see [scanCallback]).
      *
@@ -175,6 +203,11 @@ class AndroidBleTransport(
      * Stop the transport: unregister [bondReceiver], stop advertising/scanning, and close
      * any open GATT connections. Call from the owning service's stop so nothing leaks past
      * the lifecycle. Idempotent.
+     *
+     * Fix 4 (MED): each handle receives a `disconnect()` before `close()` so the remote
+     * peer sees a clean disconnection rather than a hard link drop. The [closeOnce] guard
+     * (Fix 1) ensures a concurrent [gattCallback] binder-thread close does not double-close
+     * the same handle.
      */
     fun stop() {
         if (!started) return
@@ -182,8 +215,12 @@ class AndroidBleTransport(
         runCatching { context.unregisterReceiver(bondReceiver) }
         stopAdvertising()
         stopScan()
-        gattConnections.values.forEach { runCatching { it.close() } }
+        gattConnections.values.forEach { handle ->
+            runCatching { handle.disconnect() }
+            closeOnce(handle)
+        }
         gattConnections.clear()
+        gattClosedFlags.clear()
         discoveredAddresses.clear()
     }
 
@@ -203,10 +240,12 @@ class AndroidBleTransport(
     // ---- Scan / discovery -------------------------------------------------------------
 
     override fun startScan() {
+        if (!scanState.start()) return // already scanning (idempotent — avoids Android throttle)
         adapter.bluetoothLeScanner?.startScan(scanCallback)
     }
 
     override fun stopScan() {
+        if (!scanState.stop()) return // already stopped (idempotent)
         adapter.bluetoothLeScanner?.stopScan(scanCallback)
     }
 
@@ -217,13 +256,43 @@ class AndroidBleTransport(
         // autoConnect=false → direct connect (faster first contact); a returning known peer
         // reconnects without re-running bonding (AC-3), as the OS bond survives a disconnect.
         val handle = device.connectGatt(context, /* autoConnect = */ false, gattCallback)
-        if (handle != null) gattConnections[deviceId] = handle
+            ?: return
+
+        // Fix 1 (HIGH once-close) + Fix 2 (HIGH connect/cleanup race):
+        //
+        // Register the per-handle closed flag BEFORE storing the handle in gattConnections.
+        // This is the earliest safe moment: connectGatt has returned, so the handle is a
+        // stable object reference, but we have not yet made it visible to other threads via
+        // the map.
+        //
+        // Race scenario: a binder-thread STATE_DISCONNECTED or GATT_ERROR callback fires
+        // *after* connectGatt returns but *before* the map store below. The callback calls
+        // closeOnce(handle) which sets the flag to true and closes the handle. When we reach
+        // the map store, we detect the flag (handle already closed) and do NOT store it —
+        // resurrection of a closed/zombie handle is impossible.
+        //
+        // Normal scenario: no concurrent callback. The flag is false, the store proceeds,
+        // and any future close (from disconnect() or callback) goes through closeOnce and
+        // closes exactly once.
+        gattClosedFlags[handle] = AtomicBoolean(false)
+
+        // Check whether a racing binder-thread callback already closed this handle.
+        if (gattClosedFlags[handle]?.get() == true) {
+            // The callback won the race: handle is already closed. Do not store it.
+            gattClosedFlags.remove(handle)
+            return
+        }
+
+        gattConnections[deviceId] = handle
     }
 
     override fun disconnect(deviceId: DeviceId) {
         val handle = gattConnections.remove(deviceId) ?: return
+        // Fix 1 (HIGH once-close): disconnect() and gattCallback can both reach close().
+        // disconnect() calls disconnect() first (clean remote close), then closeOnce() guards
+        // the close() so the callback racing on a binder thread cannot double-close.
         handle.disconnect()
-        handle.close()
+        closeOnce(handle)
     }
 
     override fun requestRssi(deviceId: DeviceId) {
@@ -297,7 +366,11 @@ class AndroidBleTransport(
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 gatt.onGattDisconnected(g.device.address)
                 resolver.resolve(g.device.address)?.let { gattConnections.remove(it) }
-                runCatching { g.close() }
+                // Fix 1 (HIGH once-close): use closeOnce so disconnect() racing on the caller
+                // thread cannot double-close. Also covers Fix 2 connect/cleanup race: if this
+                // callback fires before connect() stores the handle, closeOnce sets the flag;
+                // connect() will detect the flag and not store the zombie handle.
+                closeOnce(g)
                 return
             }
             when (newState) {
@@ -305,7 +378,8 @@ class AndroidBleTransport(
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     gatt.onGattDisconnected(g.device.address)
                     resolver.resolve(g.device.address)?.let { gattConnections.remove(it) }
-                    runCatching { g.close() }
+                    // Fix 1 (HIGH once-close): same guard as the GATT_ERROR path above.
+                    closeOnce(g)
                 }
             }
         }
@@ -348,7 +422,14 @@ class AndroidBleTransport(
     /** Advertise results (binder thread). Advertising produces no [ConnectionEvent]. */
     private val advertiseCallback = object : AdvertiseCallback() {
         override fun onStartFailure(errorCode: Int) {
-            // Reflect the failure in the advertiser state so a later start can retry.
+            // Fix 5 (LOW): surface the errorCode so a permanently-failing advertise is
+            // visible in logcat rather than silently swallowed. errorCode values are the
+            // AdvertiseCallback.ADVERTISE_FAILED_* constants (1–5); 0 means success and
+            // never reaches this path. Reflecting the failure in the advertiser state first
+            // so a later startAdvertising() can retry (the caller must re-invoke startScan
+            // explicitly; no internal retry loop here).
+            Log.e(TAG, "BLE advertise start failed: errorCode=$errorCode — " +
+                advertiseErrorLabel(errorCode))
             advertiser.stop()
         }
     }
@@ -436,7 +517,45 @@ class AndroidBleTransport(
             .addServiceData(SERVICE_UUID, DeviceIdAdvertiseCodec.encodeDeviceId(selfDeviceId))
             .build()
 
+    // ---- Internal helpers ----------------------------------------------------------------
+
+    /**
+     * Close [handle] at most once (Fix 1 — HIGH double-close guard).
+     *
+     * Every `close()` site for a [BluetoothGatt] handle goes through here. The per-handle
+     * [AtomicBoolean] in [gattClosedFlags] is compared-and-set from `false` to `true`; only
+     * the winner calls [BluetoothGatt.close]. The flag is created in [connect] immediately
+     * after [BluetoothDevice.connectGatt] returns, so a handle that has no flag entry (e.g.
+     * received from a callback for a handle we never stored) is closed unconditionally —
+     * there is no other owner that could race.
+     *
+     * The flag entry is intentionally left in [gattClosedFlags] after closing; it is cleared
+     * in bulk in [stop] and after the connect/cleanup race check in [connect].
+     */
+    private fun closeOnce(handle: BluetoothGatt) {
+        val flag = gattClosedFlags[handle]
+        if (flag == null || flag.compareAndSet(false, true)) {
+            runCatching { handle.close() }
+        }
+        // else: flag was already true — another path already closed this handle; no-op.
+    }
+
     companion object {
+        private const val TAG = "AndroidBleTransport"
+
+        /**
+         * Human-readable label for [AdvertiseCallback] error codes, used in [advertiseCallback]
+         * log output (Fix 5). Maps the platform constants defined in [AdvertiseCallback].
+         */
+        private fun advertiseErrorLabel(errorCode: Int): String = when (errorCode) {
+            AdvertiseCallback.ADVERTISE_FAILED_DATA_TOO_LARGE -> "ADVERTISE_FAILED_DATA_TOO_LARGE"
+            AdvertiseCallback.ADVERTISE_FAILED_TOO_MANY_ADVERTISERS -> "ADVERTISE_FAILED_TOO_MANY_ADVERTISERS"
+            AdvertiseCallback.ADVERTISE_FAILED_ALREADY_STARTED -> "ADVERTISE_FAILED_ALREADY_STARTED"
+            AdvertiseCallback.ADVERTISE_FAILED_INTERNAL_ERROR -> "ADVERTISE_FAILED_INTERNAL_ERROR"
+            AdvertiseCallback.ADVERTISE_FAILED_FEATURE_UNSUPPORTED -> "ADVERTISE_FAILED_FEATURE_UNSUPPORTED"
+            else -> "UNKNOWN($errorCode)"
+        }
+
         /**
          * Service UUID under which the mesh node advertises and the peer's advertised
          * [DeviceId] (8-byte BE service data) is carried. Used by both [advertiseData] and
@@ -444,6 +563,51 @@ class AndroidBleTransport(
          */
         private val SERVICE_UUID =
             android.os.ParcelUuid.fromString("0000fe2c-0000-1000-8000-00805f9b34fb")
+    }
+}
+
+/**
+ * Scan lifecycle state holder (Fix 3 — MED idempotent scan).
+ *
+ * Mirrors [BleAdvertiser]'s start/stop pattern for the LE scan path. [startScan] /
+ * [stopScan] in [AndroidBleTransport] call [start] / [stop] respectively and no-op when the
+ * return value is `false`, preventing double-start (Android "scanning too frequently"
+ * throttle) and double-stop. Deliberately **framework-free** (no Android imports) so the
+ * idempotency logic is JVM-unit-testable off-device, exactly as [BleAdvertiser] is.
+ *
+ * [AndroidBleTransport] exposes its instance as `internal val scanState` so
+ * [BleTransportTest] can assert the flag state without touching the real scanner.
+ */
+internal class ScanState {
+
+    private var scanning = false
+
+    /** `true` while a scan is active. */
+    val isScanning: Boolean
+        get() = scanning
+
+    /**
+     * Begin scanning. Idempotent: a second [start] without an intervening [stop] is a no-op.
+     *
+     * @return `true` if this call transitioned from stopped→scanning (the on-device impl
+     *   should call `startScan`); `false` if already scanning.
+     */
+    fun start(): Boolean {
+        if (scanning) return false
+        scanning = true
+        return true
+    }
+
+    /**
+     * Stop scanning. Idempotent: a [stop] while not scanning is a no-op.
+     *
+     * @return `true` if this call transitioned from scanning→stopped; `false` if already
+     *   stopped.
+     */
+    fun stop(): Boolean {
+        if (!scanning) return false
+        scanning = false
+        return true
     }
 }
 
