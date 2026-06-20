@@ -13,13 +13,17 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30" />
 
-    <!-- BLE scanning needs location on API < 31. FINE requires COARSE on API 31+ (lint CoarseFineLocation). -->
+    <!-- BLE scanning needs location on API < 31. FINE requires COARSE (lint CoarseFineLocation). -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
         android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"
+        android:maxSdkVersion="30" />
 
     <!-- Microphone capture for voice intercom -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- CPU wake lock to keep capture ticks alive while backgrounded. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Long-running foreground service hosting BLE scan/connect + mic capture (MeshForegroundService). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -32,7 +36,7 @@
         android:required="true" />
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@drawable/ic_launcher"
