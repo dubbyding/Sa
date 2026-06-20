@@ -177,7 +177,7 @@ Suggested project label: `Sā: Android/Kotlin BLE mesh audio intercom`.
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **Sā** (2046 symbols, 3762 relationships, 34 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **Sa** (3341 symbols, 6757 relationships, 95 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > Index stale? Run `node .gitnexus/run.cjs analyze` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? `npx gitnexus analyze` (npm 11 crash → `npm i -g gitnexus`; #1939).
 
@@ -200,10 +200,10 @@ This project is indexed by GitNexus as **Sā** (2046 symbols, 3762 relationships
 
 | Resource | Use for |
 |----------|---------|
-| `gitnexus://repo/Sā/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/Sā/clusters` | All functional areas |
-| `gitnexus://repo/Sā/processes` | All execution flows |
-| `gitnexus://repo/Sā/process/{name}` | Step-by-step execution trace |
+| `gitnexus://repo/Sa/context` | Codebase overview, check index freshness |
+| `gitnexus://repo/Sa/clusters` | All functional areas |
+| `gitnexus://repo/Sa/processes` | All execution flows |
+| `gitnexus://repo/Sa/process/{name}` | Step-by-step execution trace |
 
 ## CLI
 
