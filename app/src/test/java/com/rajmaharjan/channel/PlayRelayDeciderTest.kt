@@ -245,4 +245,26 @@ class PlayRelayDeciderTest {
         assertEquals(PlayRelayDecision.Drop, decision)
         assertFalse("non-recipient at terminal TTL must NEVER play a private packet", playsAudio(decision))
     }
+
+    // ---- Fix 8: ChannelRegistry.kinds cap at MAX_CHANNELS ----
+
+    @Test
+    fun channelRegistry_cap_blocksNewChannelsWhenFull() {
+        val registry = ChannelRegistry()
+        // Fill to MAX_CHANNELS
+        for (i in 0 until ChannelRegistry.MAX_CHANNELS) {
+            registry.declareGroup(i)
+        }
+        assertEquals(0L, registry.rejectedForCapacityCount())
+
+        // New channel beyond cap is rejected
+        registry.declareGroup(ChannelRegistry.MAX_CHANNELS)
+        assertEquals(1L, registry.rejectedForCapacityCount())
+        org.junit.Assert.assertNull(registry.kindOf(ChannelRegistry.MAX_CHANNELS))
+
+        // Existing channel can still be updated (update does not count as rejected)
+        registry.declarePrivate(0, destinationId = RECIPIENT)
+        assertEquals(ChannelKind.Private(RECIPIENT), registry.kindOf(0))
+        assertEquals(1L, registry.rejectedForCapacityCount()) // count didn't go up for update
+    }
 }

@@ -1,6 +1,7 @@
 package com.rajmaharjan.routing
 
 import com.rajmaharjan.serialization.DeviceId
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Monotonic time source (milliseconds) injected into the routing layer so that
@@ -52,8 +53,21 @@ data class Route(
  * applying a duplicate announcement leaves the reachable route set identical. No route
  * is duplicated and no loop is created — there is exactly one entry per destination.
  *
- * This class is **not** thread-safe by itself; the owning engine/service serialises
- * access. Pure-Kotlin, no Android imports — JVM-unit-testable.
+ * ### Thread-safety
+ * The backing map is a [ConcurrentHashMap]: individual [upsert], [nextHop], [route],
+ * and [remove] calls are each thread-safe. [pruneExpired] and [removeRoutesVia] both
+ * snapshot the value set before iterating, so concurrent modifications during a sweep
+ * are safe (no [java.util.ConcurrentModificationException]). The owning engine/service
+ * may still choose to serialise compound operations (e.g. check-then-upsert) where
+ * atomicity across multiple calls is required.
+ *
+ * ### Monotonic clock requirement
+ * [clock] MUST be monotonically non-decreasing. A backward step causes
+ * `now - updatedAtMillis` to go negative, so routes never expire until
+ * the clock catches up. The production wiring in `MeshAssembly`/`MeshForegroundService`
+ * should supply `Clock { SystemClock.elapsedRealtime() }` (monotonic) rather than
+ * `System.currentTimeMillis()` (wall-clock, not monotonic). This is tracked as a
+ * known issue: the routing clock source should be changed to `elapsedRealtime()`.
  *
  * @param clock injected time source; required so expiry is deterministic in tests.
  * @param expiryWindowMillis a route with no refresh within this many ms is expired.
@@ -69,7 +83,7 @@ class RoutingTable(
     }
 
     /** destination -> best known [Route]. One entry per destination (no loops/dupes). */
-    private val routes = HashMap<DeviceId, Route>()
+    private val routes = ConcurrentHashMap<DeviceId, Route>()
 
     /**
      * Count of [upsert] calls refused because the table was at [MAX_ROUTES] and the
@@ -167,6 +181,9 @@ class RoutingTable(
     /**
      * Remove every route whose last refresh is older than [expiryWindowMillis]
      * relative to the injected [clock] (AC-9). Deterministic given the clock value.
+     *
+     * **Clock contract:** [clock] must be monotonically non-decreasing. A backward step
+     * makes `now - updatedAtMillis` negative, so routes never expire in that interval.
      *
      * @return the set of destinations whose routes expired.
      */

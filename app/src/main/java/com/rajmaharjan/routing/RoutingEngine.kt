@@ -50,6 +50,9 @@ enum class DropReason {
 
     /** No route / next-hop to the destination — forward-fail discard (AC-10). */
     NO_ROUTE,
+
+    /** Split-horizon drop: own-sourced packet or next-hop equals arrival link. */
+    SPLIT_HORIZON,
 }
 
 /**
@@ -105,6 +108,14 @@ class RoutingEngine(
     private var droppedOversizeAnnouncements: Long = 0L
 
     /**
+     * Last-seen sequence number per sender. Used to reject stale/replayed announcements.
+     * A sender's first announcement is always accepted (no prior history). Subsequent
+     * announcements must carry a strictly-newer sequence number (wrap-aware comparison
+     * via [isSeqNewer]).
+     */
+    private val lastSeenSeq = HashMap<DeviceId, Int>()
+
+    /**
      * Build this device's periodic [RoutingAnnouncement] from its current directly-
      * connected [neighbours] (AC-5), pricing each link via the injected [costSource].
      *
@@ -153,6 +164,14 @@ class RoutingEngine(
         val sender = announcement.senderId
         if (sender == selfId) return emptySet()
 
+        // Sequence number: reject stale-or-replayed announcements (lower or equal seq from same sender).
+        // Handle wrap: Int.MAX_VALUE -> 0 is a valid wrap; isSeqNewer uses half-window comparison.
+        val lastSeq = lastSeenSeq[sender]
+        if (lastSeq != null && !isSeqNewer(lastSeq, announcement.sequenceNumber)) {
+            return emptySet()
+        }
+        lastSeenSeq[sender] = announcement.sequenceNumber
+
         // DoS guard: refuse an over-size announcement outright (codec allows 65535).
         if (announcement.neighbours.size > MAX_NEIGHBOURS_PER_ANNOUNCEMENT) {
             droppedOversizeAnnouncements++
@@ -199,18 +218,32 @@ class RoutingEngine(
      * Decide how to relay [packet] one hop toward its `destinationId` (AC-7, AC-8, AC-10).
      *
      * Order of checks (all terminal, no re-queue):
+     * 0. **Split-horizon (own-source)** — if `packet.sourceId == selfId` the packet
+     *    originated here; we are not a relay target for our own traffic.
+     *    [RelayDecision.Drop] with [DropReason.SPLIT_HORIZON].
      * 1. **TTL guard** — if `ttl <= 1`, forwarding would produce `ttl <= 0`, so the
      *    packet is at the end of its life: [RelayDecision.Drop] with [DropReason.TTL_EXPIRED].
      *    (A packet arriving with `ttl <= 0` is likewise dropped.) ttl never goes negative.
      * 2. **Route guard** — look up the next-hop; if none exists, **forward-fail discard**
      *    via [DropReason.NO_ROUTE]. Never re-queued, never looped.
-     * 3. Otherwise return [RelayDecision.Forward] with a `copy(ttl = ttl - 1)` packet
+     * 3. **Split-horizon (loop-back)** — if [arrivalLink] is non-null and equals the
+     *    resolved next-hop, forwarding would send the packet back on the link it arrived
+     *    from: [RelayDecision.Drop] with [DropReason.SPLIT_HORIZON].
+     * 4. Otherwise return [RelayDecision.Forward] with a `copy(ttl = ttl - 1)` packet
      *    (shares payload/signature arrays per the FROZEN read-only ByteArray contract)
      *    addressed to the resolved next-hop.
      *
      * This method has no side effects: it only computes the decision.
+     *
+     * @param arrivalLink the [DeviceId] of the link the packet was received on, or `null`
+     *   if the caller has no arrival-link information (default). When non-null, a resolved
+     *   next-hop equal to [arrivalLink] triggers a split-horizon drop.
      */
-    fun relay(packet: AudioPacket): RelayDecision {
+    fun relay(packet: AudioPacket, arrivalLink: DeviceId? = null): RelayDecision {
+        // (0) Split-horizon: drop own-sourced packets (we are the source, not a relay target).
+        if (packet.sourceId == selfId) {
+            return RelayDecision.Drop(DropReason.SPLIT_HORIZON)
+        }
         // (1) TTL: a packet with ttl <= 1 cannot survive another hop -> drop, never forward.
         if (packet.ttl <= 1) {
             return RelayDecision.Drop(DropReason.TTL_EXPIRED)
@@ -218,7 +251,11 @@ class RoutingEngine(
         // (2) Next-hop lookup; missing -> forward-fail discard.
         val nextHop = table.nextHop(packet.destinationId)
             ?: return RelayDecision.Drop(DropReason.NO_ROUTE)
-        // (3) Decrement TTL exactly once and forward.
+        // (3) Split-horizon: drop if next-hop == arrival link (would loop back).
+        if (arrivalLink != null && nextHop == arrivalLink) {
+            return RelayDecision.Drop(DropReason.SPLIT_HORIZON)
+        }
+        // (4) Decrement TTL exactly once and forward.
         return RelayDecision.Forward(packet.copy(ttl = packet.ttl - 1), nextHop)
     }
 
@@ -241,6 +278,24 @@ class RoutingEngine(
         val current = sequenceNumber
         sequenceNumber = if (sequenceNumber == Int.MAX_VALUE) 0 else sequenceNumber + 1
         return current
+    }
+
+    /**
+     * Returns true if [newSeq] is strictly newer than [lastSeq], handling wrap-around.
+     *
+     * The sequence space is `[0, Int.MAX_VALUE]` (2^31 values); [nextSequence] wraps
+     * `Int.MAX_VALUE → 0`. Forward distance is computed modulo 2^31: if the modular
+     * distance from [lastSeq] to [newSeq] (going forward) is in `(0, 2^30)`, [newSeq]
+     * is newer. A distance of 0 means equal (same seq); a distance >= 2^30 is treated
+     * as backward (stale/replayed).
+     */
+    private fun isSeqNewer(lastSeq: Int, newSeq: Int): Boolean {
+        if (newSeq == lastSeq) return false
+        val space = Int.MAX_VALUE.toLong() + 1L  // 2^31: size of our sequence space
+        // Forward distance from lastSeq to newSeq in [0, Int.MAX_VALUE] modular space.
+        val forwardDist = (newSeq.toLong() - lastSeq.toLong() + space) % space
+        // newSeq is newer iff forward distance is positive but less than half the space.
+        return forwardDist in 1L until (space / 2)
     }
 
     /**
