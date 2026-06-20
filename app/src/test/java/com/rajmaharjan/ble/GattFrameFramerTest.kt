@@ -366,6 +366,48 @@ class GattFrameFramerTest {
         assertEquals("garbled partial evicted", 0, r.pendingAssemblies)
     }
 
+    // ---- Fix 5 (TDD): slow-drip attack must NOT keep a partial alive forever -------------
+    //
+    // The slow-drip attack: an attacker sends one fragment just under the TTL window, then
+    // another just under it, etc. — each fragment refreshes `updatedAtMillis` (the bug), so
+    // the partial lives forever. The fix anchors TTL to creation time (`createdAtMillis`);
+    // a partial that started more than TTL ago is expired even if it received a fragment
+    // one millisecond ago.
+
+    @Test
+    fun slowDrip_fragmentsArrivingJustUnderTtl_doNotKeepSlotAliveForever() {
+        val clock = FakeClock()
+        val ttl = 1_000L
+        val limits = GattFrameFramer.Limits(
+            maxConcurrentAssemblies = 1,
+            assemblyTtlMillis = ttl,
+        )
+        val drops = mutableListOf<Pair<Long, GattFrameFramer.DropReason>>()
+        val r = GattFrameFramer.Reassembler<Long>(limits, { s, reason -> drops.add(s to reason) }, clock)
+
+        // Attacker starts a 3-fragment assembly at t=0.
+        assertNull(r.accept(senderA, byteArrayOf(0, 3, 0x01)))
+        assertEquals(1, r.pendingAssemblies)
+
+        // Fragment arrives at t=999 (1 ms under TTL) — still alive so far.
+        clock.advance(999L)
+        assertNull(r.accept(senderA, byteArrayOf(1, 3, 0x02)))
+
+        // At t=1001 (1 ms past creation + TTL), the partial is stale by wall-clock even though
+        // the last fragment was only 2 ms ago. With the buggy recency-refresh, this would NOT
+        // expire. With the fix (creation-anchored TTL), it MUST expire.
+        clock.advance(2L) // clock is now at 1001 ms, past the creation TTL
+
+        // A new sender's fragment triggers the sweep. The attacker's slot must be gone.
+        assertNull(r.accept(senderB, byteArrayOf(0, 2, 0x03)))
+
+        assertTrue(
+            "slow-drip partial must be expired by creation-anchored TTL",
+            drops.any { it == senderA to GattFrameFramer.DropReason.EXPIRED },
+        )
+        assertEquals("attacker's partial slot must be freed", 1, r.pendingAssemblies)
+    }
+
     @Test
     fun fragment_rejectsPayloadTooSmallForHeader() {
         assertThrows(IllegalArgumentException::class.java) {
