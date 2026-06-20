@@ -9,6 +9,7 @@ import android.bluetooth.BluetoothGattServer
 import android.bluetooth.BluetoothGattServerCallback
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
 import android.util.Log
@@ -315,7 +316,7 @@ class MeshGattDataPlane(
                 characteristic,
                 fragment,
                 BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE,
-            ) == BluetoothGatt.GATT_SUCCESS
+            ) == BluetoothStatusCodes.SUCCESS
         } else {
             characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
             characteristic.value = fragment
@@ -342,7 +343,7 @@ class MeshGattDataPlane(
         val characteristic = meshCharacteristic ?: return
         val ok: Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             s.notifyCharacteristicChanged(device, characteristic, /* confirm= */ false, fragment)
-                .let { it == BluetoothGatt.GATT_SUCCESS }
+                .let { it == BluetoothStatusCodes.SUCCESS }
         } else {
             characteristic.value = fragment
             s.notifyCharacteristicChanged(device, characteristic, /* confirm= */ false)
