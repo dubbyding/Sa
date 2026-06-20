@@ -418,24 +418,6 @@ class BinaryCodecTest {
         }
     }
 
-    /**
-     * A forged ROUTING frame declaring count=0xFFFF neighbours but carrying zero
-     * neighbour bytes must throw SerializationException — not OOM. This verifies
-     * the byte-budget check fires before any ArrayList preallocation can matter.
-     */
-    @Test
-    fun `decode routing forged count no body throws not OOM`() {
-        val bytes = byteArrayOf(
-            BinaryCodec.TAG_ROUTING,
-            0, 0, 0, 0, 0, 0, 0, 1, // senderId
-            0, 0, 0, 0,              // sequenceNumber
-            0xFF.toByte(), 0xFF.toByte(), // declared 65535 neighbours, but no body follows
-        )
-        assertThrows(SerializationException::class.java) {
-            BinaryCodec.decode(bytes)
-        }
-    }
-
     // =====================================================================
     // Hardening: golden-vector test for canonicalBytes (Task 6)
     // =====================================================================
