@@ -8,12 +8,14 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.rajmaharjan.audio.AudioCapture
 import com.rajmaharjan.audio.AudioPlayback
@@ -109,7 +111,25 @@ class MeshForegroundService : Service() {
      * the intercom is meant to be running.
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(NOTIFICATION_ID, buildNotification())
+        val permissions = PermissionGate(
+            isGranted = { perm ->
+                ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
+            },
+        )
+        // A microphone|connectedDevice FGS throws SecurityException on API 34+ if a required
+        // grant is missing at promotion time (e.g. OS-restarted sticky service after the user
+        // revoked the mic permission). Fail safe: do not promote, stop instead of crashing.
+        if (!permissions.hasAllRequiredPermissions()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            buildNotification(),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+        )
         startMesh()
         return START_STICKY
     }
