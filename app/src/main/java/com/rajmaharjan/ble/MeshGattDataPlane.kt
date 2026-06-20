@@ -402,8 +402,9 @@ class MeshGattDataPlane(
          * fail — the NOTIFY path is dead.
          *
          * This handler:
-         * 1. Always ACKs the descriptor write with GATT_SUCCESS (non-blocking — no work done
-         *    on the binder thread beyond flag setting and the response call).
+         * 1. ACKs known CCCD descriptor writes with GATT_SUCCESS; unknown descriptor UUIDs
+         *    receive GATT_REQUEST_NOT_SUPPORTED (non-blocking — no work done on the binder
+         *    thread beyond flag setting and the response call).
          * 2. Stores the device in [notifySubscriberMap] (keyed by resolved [DeviceId]) when it
          *    writes 0x0001 (notifications enabled) and removes it when it writes 0x0000
          *    (disabled), so [notifyFragment] / [notifyCharacteristicChanged] only pushes to
