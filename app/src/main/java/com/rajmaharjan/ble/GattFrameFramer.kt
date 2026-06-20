@@ -240,13 +240,20 @@ object GattFrameFramer {
     ) {
 
         /**
-         * In-flight assembly state for one sender: the fixed slots, a fill counter, and the
-         * [MonotonicClock] timestamp of its most recent update (for TTL / LRU eviction).
+         * In-flight assembly state for one sender: the fixed slots, a fill counter, the
+         * [MonotonicClock] timestamp of creation (for TTL — anchored to first fragment so a
+         * slow-drip cannot keep the slot alive indefinitely), and the last-update timestamp
+         * (for LRU eviction only — which partial to evict when the table is full).
+         *
+         * TTL is measured from [createdAtMillis]: `now - createdAtMillis >= ttl` → expired.
+         * LRU eviction uses [updatedAtMillis] (most-recently-touched partial survives).
          */
-        private class Assembly(val count: Int, var updatedAtMillis: Long) {
+        private class Assembly(val count: Int, val createdAtMillis: Long) {
             val slots = arrayOfNulls<ByteArray>(count)
             var filled = 0
             var totalBytes = 0
+            /** Most recent fragment acceptance time — used for LRU eviction only. */
+            var updatedAtMillis: Long = createdAtMillis
         }
 
         private val inFlight = HashMap<K, Assembly>()
@@ -301,7 +308,7 @@ object GattFrameFramer {
                 if (inFlight.size >= limits.maxConcurrentAssemblies) {
                     return drop(sender, DropReason.TOO_MANY_ASSEMBLIES, evict = false)
                 }
-                assembly = Assembly(count, now)
+                assembly = Assembly(count, createdAtMillis = now)
                 inFlight[sender] = assembly
             } else if (assembly.count != count) {
                 // The sender changed its declared count mid-frame — garbled; restart fresh
@@ -351,8 +358,11 @@ object GattFrameFramer {
         fun sweepExpired(nowMillis: Long = clock.nowMillis()): Int {
             if (inFlight.isEmpty()) return 0
             val ttl = limits.assemblyTtlMillis
+            // TTL is anchored to creation time, not last-update time. A slow-drip attacker
+            // that sends one fragment just under the TTL window on each tick cannot keep the
+            // slot alive past the total wall-clock age from the first fragment.
             val expired = inFlight.entries
-                .filter { nowMillis - it.value.updatedAtMillis >= ttl }
+                .filter { nowMillis - it.value.createdAtMillis >= ttl }
                 .map { it.key }
             for (key in expired) {
                 inFlight.remove(key)
