@@ -249,6 +249,27 @@ class PlayRelayDeciderTest {
     // ---- Fix 8: ChannelRegistry.kinds cap at MAX_CHANNELS ----
 
     @Test
+    fun channelRegistry_existingKeyUpdatePastCapSucceeds() {
+        val registry = ChannelRegistry()
+        // Fill to exactly MAX_CHANNELS
+        for (i in 0 until ChannelRegistry.MAX_CHANNELS) {
+            registry.declareGroup(i)
+        }
+        assertEquals(0L, registry.rejectedForCapacityCount())
+
+        // New key beyond cap must be rejected
+        registry.declareGroup(ChannelRegistry.MAX_CHANNELS)
+        assertEquals(1L, registry.rejectedForCapacityCount())
+        org.junit.Assert.assertNull(registry.kindOf(ChannelRegistry.MAX_CHANNELS))
+
+        // Re-declaring an EXISTING key with a different kind must succeed regardless of cap
+        registry.declarePrivate(0, destinationId = RECIPIENT)
+        assertEquals(ChannelKind.Private(RECIPIENT), registry.kindOf(0))
+        // Rejection counter must not increase for an existing-key update
+        assertEquals(1L, registry.rejectedForCapacityCount())
+    }
+
+    @Test
     fun channelRegistry_cap_blocksNewChannelsWhenFull() {
         val registry = ChannelRegistry()
         // Fill to MAX_CHANNELS

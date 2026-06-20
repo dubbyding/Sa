@@ -423,6 +423,28 @@ class ReconnectSchedulerTest {
         assertEquals(3_000L, s.state(peerA)!!.nextDueMillis)
     }
 
+    // ---- Fix Minor: jitter negative value throws IllegalArgument ----
+
+    @Test
+    fun `jitter_negativeValue_throwsIllegalArgument`() {
+        val clock = FakeClock(0)
+        val action = RecordingAction()
+        val s = ReconnectScheduler(
+            clock = clock,
+            action = action,
+            baseDelayMillis = 1_000L,
+            maxDelayMillis = 30_000L,
+            maxAttempts = 5,
+            jitter = { -1L },
+        )
+
+        s.onDisconnected(peerA)
+        // Advance clock so the first attempt is due
+        clock.t = 1_000L
+        // pump() should fire the attempt and then hit jitter validation on computing next due time
+        assertThrows { s.pump() }
+    }
+
     // --- tiny local helpers (avoid extra imports) ---
 
     private fun assertNotNull(value: Any?) = assertTrue(value != null)

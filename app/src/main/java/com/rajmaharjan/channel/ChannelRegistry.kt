@@ -78,11 +78,16 @@ class ChannelRegistry {
      * (DoS cap); updates to existing ids always succeed.
      */
     fun declareGroup(channelId: ChannelId) {
-        if (!kinds.containsKey(channelId) && kinds.size >= MAX_CHANNELS) {
-            rejectedForCapacity++
-            return
+        kinds.compute(channelId) { _, existing ->
+            if (existing != null) {
+                ChannelKind.Group  // update to existing key always succeeds
+            } else if (kinds.size < MAX_CHANNELS) {
+                ChannelKind.Group  // new key accepted under cap
+            } else {
+                rejectedForCapacity++
+                null  // new key rejected at cap
+            }
         }
-        kinds[channelId] = ChannelKind.Group
     }
 
     /**
@@ -92,11 +97,16 @@ class ChannelRegistry {
      * (DoS cap); updates to existing ids always succeed.
      */
     fun declarePrivate(channelId: ChannelId, destinationId: DeviceId) {
-        if (!kinds.containsKey(channelId) && kinds.size >= MAX_CHANNELS) {
-            rejectedForCapacity++
-            return
+        kinds.compute(channelId) { _, existing ->
+            if (existing != null) {
+                ChannelKind.Private(destinationId)  // update to existing key always succeeds
+            } else if (kinds.size < MAX_CHANNELS) {
+                ChannelKind.Private(destinationId)  // new key accepted under cap
+            } else {
+                rejectedForCapacity++
+                null  // new key rejected at cap
+            }
         }
-        kinds[channelId] = ChannelKind.Private(destinationId)
     }
 
     /** Subscribes this device to [channelId] (so it will play that channel's audio). */

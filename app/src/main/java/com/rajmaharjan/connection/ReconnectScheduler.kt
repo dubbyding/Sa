@@ -167,9 +167,11 @@ class ReconnectScheduler(
             updates[deviceId] = if (attemptsMade >= maxAttempts) {
                 state.copy(attemptsMade = attemptsMade, gaveUp = true)
             } else {
+                val j = jitter().also { require(it >= 0) { "jitter must be non-negative, was $it" } }
+                val delay = (backoffFor(attemptsMade) + j).coerceAtMost(maxDelayMillis)
                 state.copy(
                     attemptsMade = attemptsMade,
-                    nextDueMillis = saturatedAdd(now, backoffFor(attemptsMade) + jitter()),
+                    nextDueMillis = saturatedAdd(now, delay),
                 )
             }
         }
