@@ -2,11 +2,16 @@ package com.rajmaharjan.security
 
 import com.rajmaharjan.serialization.AudioPacket
 import com.rajmaharjan.serialization.BinaryCodec
+import com.rajmaharjan.serialization.DeviceId
 import com.rajmaharjan.serialization.PairingPacket
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.security.KeyPairGenerator
+import java.security.PublicKey
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Unit tests for [PacketSigner] (T3, AC-17/AC-18/AC-19).
@@ -17,8 +22,35 @@ import org.junit.Test
  * public-key encoding round-trip, tamper rejection, wrong-key rejection, unknown-peer
  * rejection, empty/garbage-signature rejection (no throw), and the relay (ttl-decrement)
  * pass-through case.
+ *
+ * Also covers the [PacketSigner.onUnexpected] observability hook: when [Signature.initVerify]
+ * rejects a key with an [java.security.InvalidKeyException] (neither [java.security.SignatureException]
+ * nor [IllegalArgumentException]), [verify] must return false AND invoke the hook exactly once.
  */
 class PacketSignerTest {
+
+    // -----------------------------------------------------------------------------------------
+    // Test doubles / helpers
+    // -----------------------------------------------------------------------------------------
+
+    /**
+     * Inserts [key] into [store]'s internal `keysByDevice` map under [deviceId] via
+     * reflection, bypassing the P-256 validation gate. This allows injecting a mismatched
+     * key type (e.g. RSA) that will cause [java.security.InvalidKeyException] in
+     * `Signature.initVerify` — a non-signature, non-argument exception — to exercise the
+     * [PacketSigner.onUnexpected] hook path.
+     *
+     * Note: [PeerKeyStore] is `final` (no `open` modifier) and its install path enforces
+     * P-256, so reflection is the only non-invasive way to inject a bad key from a test.
+     * This is test-only; production code never bypasses the P-256 gate.
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun injectKeyBypassingGate(store: PeerKeyStore, deviceId: DeviceId, key: PublicKey) {
+        val field = PeerKeyStore::class.java.getDeclaredField("keysByDevice")
+        field.isAccessible = true
+        val map = field.get(store) as ConcurrentHashMap<DeviceId, PublicKey>
+        map[deviceId] = key
+    }
 
     private companion object {
         const val DEVICE_A: Long = 0x1111_2222_3333_4444L
@@ -132,6 +164,50 @@ class PacketSignerTest {
         // Not a valid DER ECDSA signature — must be rejected, not thrown.
         val garbage = ByteArray(40) { 0xFF.toByte() }
         assertFalse(bSigner.verify(DEVICE_A, canonical, garbage))
+    }
+
+    /**
+     * When [PeerKeyStore.publicKeyFor] returns a key that causes a JCA exception that is
+     * neither [java.security.SignatureException] nor [IllegalArgumentException] (here:
+     * [java.security.InvalidKeyException] from `Signature.initVerify` receiving an RSA key
+     * where ECDSA is expected), [PacketSigner.verify] must:
+     * - return `false` (never propagate the exception), AND
+     * - invoke the injected [PacketSigner.onUnexpected] hook exactly once with the throwable.
+     *
+     * Injection strategy: [PeerKeyStore] is `final` with P-256 enforcement on install, so we
+     * bypass the gate via reflection to insert the RSA key directly into the internal map.
+     * This is test-only; no production path bypasses the gate.
+     */
+    @Test
+    fun verify_unexpectedJcaException_returnsFalseAndFiresHook() {
+        // Generate an RSA public key — wrong algorithm for SHA256withECDSA → InvalidKeyException.
+        val rsaKey: PublicKey = KeyPairGenerator.getInstance("RSA").run {
+            initialize(2048)
+            generateKeyPair().public
+        }
+
+        val storeWithBadKey = PeerKeyStore()
+        injectKeyBypassingGate(storeWithBadKey, DEVICE_A, rsaKey)
+
+        var hookCallCount = 0
+        var capturedThrowable: Throwable? = null
+
+        val signer = PacketSigner(
+            keyManager = KeyManager.generate(),
+            peerKeyStore = storeWithBadKey,
+            onUnexpected = { t ->
+                hookCallCount++
+                capturedThrowable = t
+            },
+        )
+
+        val canonical = BinaryCodec.canonicalBytes(audioPacket(DEVICE_A, byteArrayOf(1, 2, 3), 5))
+        // Non-empty signature bytes — must reach the Signature.initVerify call.
+        val result = signer.verify(DEVICE_A, canonical, byteArrayOf(1, 2, 3, 4))
+
+        assertFalse("verify must return false on unexpected JCA exception", result)
+        assertEquals("onUnexpected hook must be called exactly once", 1, hookCallCount)
+        assertNotNull("onUnexpected must receive the throwable", capturedThrowable)
     }
 
     /**
