@@ -326,6 +326,10 @@ class MeshAssembly(
      */
     private fun launchPumps(node: MeshNode, engine: RoutingEngine, registry: PeerRegistry) {
         // Capture pump (gated on the audio grant; resumes on its own each tick).
+        // The blocking AudioRecord.read() already provides natural per-frame timing (~20 ms at
+        // 8 kHz / 320-byte frames); a second delay on top would double the inter-frame gap.
+        // A minimal coroutine yield is kept so cancellation is checked on every iteration
+        // even when capture is not active (audio grant absent or dropout).
         pumpJobs += scope.launch {
             while (isActive) {
                 if (permissions.hasAudioPermission()) {
@@ -335,8 +339,9 @@ class MeshAssembly(
                         ttl = defaultTtl,
                         connectedPeers = registry.connectedPeers(),
                     )
+                } else {
+                    delay(capturePeriodMillis) // yield while audio grant absent; avoid tight spin
                 }
-                delay(capturePeriodMillis)
             }
         }
         // Announcement pump.

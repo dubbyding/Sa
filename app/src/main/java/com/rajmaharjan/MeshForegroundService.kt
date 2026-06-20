@@ -137,9 +137,10 @@ class MeshForegroundService : Service() {
 
         // Check for BT adapter availability before promoting — if BLE is not usable at all
         // (e.g. device has no BT adapter), stop rather than running a no-op mesh session.
+        // Permissions are already checked above; this guard is specifically for adapter-null.
         val btManager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        if (btManager?.adapter == null && !permissions.hasBlePermissions()) {
-            android.util.Log.w(TAG, "BT adapter unavailable and BLE not permitted; stopping")
+        if (btManager?.adapter == null) {
+            android.util.Log.w(TAG, "BT adapter unavailable; stopping")
             stopSelf()
             return START_NOT_STICKY
         }
