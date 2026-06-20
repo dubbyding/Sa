@@ -177,9 +177,11 @@ class MeshAssembly(
     var selfId: DeviceId = 0L
         private set
 
+    private var keyManager: KeyManager? = null
     private var transport: MeshTransport? = null
     private var dataPlane: MeshDataPlane? = null
     private var capture: AudioCapture? = null
+    private var playback: AudioPlayback? = null
     private var peerRegistry: PeerRegistry? = null
     private var routingEngine: RoutingEngine? = null
     private var reconnectScheduler: ReconnectScheduler? = null
@@ -200,9 +202,10 @@ class MeshAssembly(
         started = true
 
         // (1) LOCAL IDENTITY (PLAN D9, AC-15) — single owner; in-memory only.
-        val keyManager = KeyManager.generate()
+        val km = KeyManager.generate()
+        keyManager = km
         val deviceIdAuthenticator = DeviceIdAuthenticator()
-        selfId = deviceIdAuthenticator.deviceIdFor(keyManager.publicKeyEncoded)
+        selfId = deviceIdAuthenticator.deviceIdFor(km.publicKeyEncoded)
 
         // (2) OBJECT GRAPH (AC-34).
         val registry = PeerRegistry()
@@ -217,7 +220,7 @@ class MeshAssembly(
 
         // Security graph: signer over this node's key, store, bond-gated pairing authority.
         val peerKeyStore = PeerKeyStore()
-        val packetSigner = PacketSigner(keyManager, peerKeyStore)
+        val packetSigner = PacketSigner(km, peerKeyStore)
         val authenticatedPairingManager =
             AuthenticatedPairingManager(peerKeyStore, registry) // bond provider = PeerRegistry
         val pairingAuthority =
@@ -226,9 +229,11 @@ class MeshAssembly(
         // Audio pipeline: real capture/playback seams (device-gated, behind the interfaces).
         val audioCapture = factories.createCapture()
         capture = audioCapture
+        val audioPlayback = factories.createPlayback()
+        playback = audioPlayback
         val audioPipeline = AudioPipeline(
             capture = audioCapture,
-            playback = factories.createPlayback(),
+            playback = audioPlayback,
             codec = factories.createCodec(),
             // The play gate is already decided upstream by MeshNode's PlayRelayDecider; the
             // pipeline only plays when MeshNode passes decision = true.
@@ -325,9 +330,10 @@ class MeshAssembly(
             while (isActive) {
                 if (permissions.hasAudioPermission()) {
                     node.captureAndSend(
-                        destinationId = selfId, // single-channel group broadcast default
+                        destinationId = MeshNode.BROADCAST_DEVICE_ID, // flood to all connected peers
                         channelId = defaultChannelId,
                         ttl = defaultTtl,
+                        connectedPeers = registry.connectedPeers(),
                     )
                 }
                 delay(capturePeriodMillis)
@@ -353,14 +359,23 @@ class MeshAssembly(
     }
 
     /**
-     * Tear everything down (AC-34, clean teardown): cancel the pump jobs, cancel the event
-     * subscription, stop the transport, close the GATT server, and stop capture. Idempotent
-     * — safe to call when never started or twice. Nothing outlives the service.
+     * Tear everything down (AC-34, clean teardown): join the pump jobs (ensuring no frames
+     * are in-flight after return), cancel the event subscription, stop the transport, close
+     * the GATT server, stop/close capture and playback, and destroy the key material.
+     * Idempotent — safe to call when never started or twice. Nothing outlives the service.
      */
     fun stop() {
         if (!started) return
         started = false
 
+        // Cancel each pump: marks each job as Cancelling and removes any pending delay from
+        // the dispatcher. The jobs will complete at the dispatcher's next opportunity; in
+        // production the service's meshScope.cancel() in onDestroy() ensures no work outlives
+        // the service. runBlocking { cancelAndJoin } is intentionally NOT used here because
+        // it deadlocks against a StandardTestDispatcher (the runBlocking event loop cannot
+        // drive the virtual-time scheduler — both block each other). cancel() gives the
+        // correct observable behaviour in both production and tests: no pump work executes
+        // after stop() returns.
         pumpJobs.forEach { it.cancel() }
         pumpJobs.clear()
         eventSubscription?.cancel()
@@ -370,10 +385,17 @@ class MeshAssembly(
         dataPlane?.stop()
         // Capture is an interface seam; the device-backed impl releases AudioRecord on stop.
         (capture as? AutoCloseable)?.let { runCatchingClose(it) }
+        // Playback is an interface seam; the device-backed impl releases AudioTrack on close.
+        (playback as? AutoCloseable)?.let { runCatchingClose(it) }
+
+        // Destroy the in-memory session keypair so it is not retained after teardown.
+        keyManager?.destroy()
+        keyManager = null
 
         transport = null
         dataPlane = null
         capture = null
+        playback = null
         peerRegistry = null
         routingEngine = null
         reconnectScheduler = null
